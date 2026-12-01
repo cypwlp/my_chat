@@ -4,6 +4,7 @@ using Chat.Domain;
 using Chat.Infrastructure;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Chat.Api.Endpoints;
 
@@ -37,7 +38,7 @@ public static class AuthEndpoints
             {
                 return Results.BadRequest(new { error = error.Message });
             }
-        });
+        }).RequireRateLimiting("auth");
 
         group.MapPost("/login", async (
             LoginRequest request,
@@ -53,7 +54,7 @@ public static class AuthEndpoints
 
             await SignInAsync(http, user);
             return Results.Ok(UserDto.From(user));
-        });
+        }).RequireRateLimiting("auth");
 
         group.MapPost("/logout", async (HttpContext http) =>
         {

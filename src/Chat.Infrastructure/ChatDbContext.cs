@@ -14,14 +14,16 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : DbC
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
     {
-        // SQLite has no DateTimeOffset ordering (and stores it as text), which
-        // breaks ORDER BY on conversations and messages. A binary converter
-        // stores ticks as INTEGER so ordering works. Postgres stores timestamptz
-        // natively and does not need this convention.
-        configuration.Properties<DateTimeOffset>()
-            .HaveConversion<DateTimeOffsetToBinaryConverter>();
-        configuration.Properties<DateTimeOffset?>()
-            .HaveConversion<DateTimeOffsetToBinaryConverter>();
+        // SQLite has no DateTimeOffset ordering, so times are stored as ticks
+        // (INTEGER) to keep ORDER BY working. Postgres stores timestamptz
+        // natively, so the conversion is skipped there.
+        if (Database.IsSqlite())
+        {
+            configuration.Properties<DateTimeOffset>()
+                .HaveConversion<DateTimeOffsetToBinaryConverter>();
+            configuration.Properties<DateTimeOffset?>()
+                .HaveConversion<DateTimeOffsetToBinaryConverter>();
+        }
     }
 
     protected override void OnModelCreating(ModelBuilder model)

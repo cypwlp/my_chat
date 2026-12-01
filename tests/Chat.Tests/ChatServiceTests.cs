@@ -170,4 +170,74 @@ public sealed class ChatServiceTests : IDisposable
         Assert.NotNull(await chat.AuthenticateAsync("alice", "password123", CancellationToken.None));
         Assert.Null(await chat.AuthenticateAsync("alice", "wrong-password", CancellationToken.None));
     }
+
+    [Fact]
+    public async Task Friend_request_flow_accepted_creates_one_direct_conversation()
+    {
+        await using var context = NewContext();
+        var chat = new ChatService(context);
+        var alice = await chat.RegisterAsync("alice", "Alice", "password123", CancellationToken.None);
+        var bob = await chat.RegisterAsync("bob", "Bob", "password123", CancellationToken.None);
+
+        var request = await chat.SendFriendRequestAsync(alice.Id, "bob", CancellationToken.None);
+        Assert.Equal(FriendRequestState.Pending, request.State);
+
+        var again = await chat.SendFriendRequestAsync(alice.Id, "@BOB", CancellationToken.None);
+        Assert.Equal(request.Id, again.Id);
+
+        var incoming = await chat.ListIncomingAsync(bob.Id, CancellationToken.None);
+        Assert.Single(incoming);
+
+        var accepted = await chat.RespondAsync(request.Id, bob.Id, accept: true, CancellationToken.None);
+        Assert.Equal(FriendRequestState.Accepted, accepted.State);
+
+        Assert.Single(await chat.ListConversationsAsync(alice.Id, CancellationToken.None));
+        Assert.Single(await chat.ListConversationsAsync(bob.Id, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Only_the_recipient_can_resolve_a_friend_request()
+    {
+        await using var context = NewContext();
+        var chat = new ChatService(context);
+        var alice = await chat.RegisterAsync("alice", "Alice", "password123", CancellationToken.None);
+        var bob = await chat.RegisterAsync("bob", "Bob", "password123", CancellationToken.None);
+        var request = await chat.SendFriendRequestAsync(alice.Id, "bob", CancellationToken.None);
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            chat.RespondAsync(request.Id, alice.Id, accept: true, CancellationToken.None));
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            chat.SendFriendRequestAsync(alice.Id, "alice", CancellationToken.None));
+    }
+
+    [Fact]
+    public void Rate_limiter_allows_twenty_messages_per_window()
+    {
+        var limiter = new MessageRateLimiter();
+        var user = Guid.NewGuid();
+
+        for (var index = 0; index < 20; index += 1)
+        {
+            Assert.True(limiter.TryAcquire(user));
+        }
+
+        Assert.False(limiter.TryAcquire(user));
+        Assert.True(limiter.TryAcquire(Guid.NewGuid()), "limits are per user");
+    }
+
+    [Fact]
+    public void Presence_counts_connections_per_user()
+    {
+        var presence = new InMemoryPresenceStore();
+        var user = Guid.NewGuid();
+
+        Assert.True(presence.Connect(user, "connection-a"));
+        Assert.False(presence.Connect(user, "connection-b"), "second connection is not a new online event");
+        Assert.True(presence.IsOnline(user));
+
+        Assert.False(presence.Disconnect(user, "connection-a"));
+        Assert.True(presence.Disconnect(user, "connection-b"));
+        Assert.False(presence.IsOnline(user));
+    }
 }

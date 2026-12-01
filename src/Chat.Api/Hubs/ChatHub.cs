@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Chat.Api.Contracts;
+using Chat.Domain;
 using Chat.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
@@ -7,7 +8,10 @@ using Microsoft.AspNetCore.SignalR;
 namespace Chat.Api.Hubs;
 
 [Authorize]
-public sealed class ChatHub(ChatService chat) : Hub
+public sealed class ChatHub(
+    ChatService chat,
+    MessageRateLimiter limiter,
+    IPresenceStore presence) : Hub
 {
     public override async Task OnConnectedAsync()
     {
@@ -19,12 +23,34 @@ public sealed class ChatHub(ChatService chat) : Hub
             await Groups.AddToGroupAsync(Context.ConnectionId, Group(conversationId));
         }
 
+        if (presence.Connect(userId, Context.ConnectionId))
+        {
+            await Clients.All.SendAsync("presence", new { userId, online = true });
+        }
+
+        await chat.TouchPresenceAsync(userId, Context.ConnectionAborted);
         await base.OnConnectedAsync();
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        var userId = Context.UserIdOrNull();
+        if (userId is Guid id && presence.Disconnect(id, Context.ConnectionId))
+        {
+            await Clients.All.SendAsync("presence", new { userId = id, online = false });
+        }
+
+        await base.OnDisconnectedAsync(exception);
     }
 
     public async Task<MessageDto> SendMessage(Guid conversationId, string clientMsgId, string body)
     {
         var senderId = Context.UserId();
+        if (!limiter.TryAcquire(senderId))
+        {
+            throw new HubException("rate limited: at most 20 messages per 10 seconds");
+        }
+
         var message = await chat.AppendMessageAsync(
             conversationId,
             senderId,

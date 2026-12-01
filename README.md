@@ -1,67 +1,87 @@
 # my_chat
 
-自己開發的即時聊天後端與（待補的）前端。設計與驗收條件在 [`DESIGN.md`](DESIGN.md)。
+自己開發的即時聊天（後端 + 網頁前端）。設計與驗收條件在 [`DESIGN.md`](DESIGN.md)。
 
 - 後端：ASP.NET Core 10 LTS + SignalR + EF Core
-- 資料：SQLite（開發）→ PostgreSQL（目標，S4 切換）
+- 前端：React 19 + TypeScript + Vite + `@microsoft/signalr`
+- 資料：SQLite（開發）／PostgreSQL（`Database__Provider=postgres`）
 - 認證：Cookie + PBKDF2-SHA256（210k 迭代）
 
-## 目前完成（S1 核心）
+## 目前完成
 
 | 能力 | 狀態 |
 | --- | --- |
-| 註冊／登入／登出／`/api/auth/me` | ✅ Cookie 認證，`[Authorize]` 保護 |
-| 一對一對話建立（重複建立回同一對話） | ✅ |
-| 訊息落庫 + 每對話單調 `seq` | ✅ 交易內發號 |
-| SignalR 推送（群組 = 對話） | ✅ 連線時由伺服器依 membership 加入 |
-| 斷線補拉（`sinceSeq`） | ✅ REST 分頁 |
-| 冪等（重送同一 `clientMsgId` 不重複） | ✅ 唯一索引 + 回傳既有訊息 |
-| 非成員存取 → 404（不洩漏存在性） | ✅ |
-| 已讀標記（只前進不後退） | ✅ |
+| 註冊／登入／登出／`/api/auth/me` | ✅ Cookie 認證，登入端點有固定視窗限流 |
+| 一對一對話 | ✅ 重複建立回同一對話 |
+| 訊息落庫 + 每對話單調 `seq` | ✅ 交易內以 `UPDATE ... ; SELECT` 配置序號（SQLite 與 Postgres 皆可） |
+| SignalR 推送 | ✅ 連線時由伺服器依 membership 加入群組 |
+| 斷線補拉（`sinceSeq`） | ✅ 前端保存 `lastSeq` 並在重連後補齊 |
+| 冪等（同一 `clientMsgId`） | ✅ 唯一索引 + 回傳既有訊息 |
+| 非成員存取 → 404 | ✅ REST 與 Hub 兩層 |
+| 好友請求 | ✅ 送出／列出／接受／拒絕，接受後自動建立 direct 對話 |
+| 訊息限流 | ✅ 每使用者 20 則／10 秒（Hub 拋 `HubException`） |
+| 線上狀態 | ✅ 記憶體 presence + `presence` 事件（多連線計數） |
+| 網頁前端 | ✅ 登入／註冊、對話列表與未讀、氣泡式訊息、即時推送、重連補拉 |
 
-尚未實作：好友請求、presence（Redis）、限流、附件上傳、群組管理、前端、Postgres 遷移。
+尚未實作：附件上傳、群組管理、Postgres migrations、Redis（presence 與 backplane）、Web Push。
 
 ## 開發
 
 ```powershell
-dotnet build Chat.slnx
-dotnet test  Chat.slnx          # 12 個測試，含兩個真實 SignalR client 的推送/補拉
+# 後端（http://127.0.0.1:5210）
 dotnet run --project src/Chat.Api --urls http://127.0.0.1:5210
+
+# 前端（http://localhost:5174，已設定 /api 與 /hubs 代理）
+cd web
+npm install
+npm run dev
 ```
 
-第一次啟動會以 `EnsureCreated()` 建 SQLite schema（`src/Chat.Api/chat.db`）。**上線前**要改成 EF Core migrations + Postgres。
-
-### 快速驗證
+測試：
 
 ```powershell
-curl http://127.0.0.1:5210/healthz
-curl -c a.jar -X POST http://127.0.0.1:5210/api/auth/register `
-  -H "Content-Type: application/json" `
-  -d '{"handle":"alice","displayName":"Alice","password":"password123"}'
-curl -b a.jar http://127.0.0.1:5210/api/auth/me
+dotnet test Chat.slnx          # 16 個測試
 ```
 
-### SignalR 端點
+`ChatHubTests` 會啟動完整 pipeline（cookie 認證 + Hub + EF Core）並用兩個真實
+SignalR client 驗證推送、以 `sinceSeq` 補拉、重送冪等與非成員 404。
 
-`/hubs/chat`（cookie 認證）
+## API
 
-| 方向 | 方法／事件 | 說明 |
+| 方法 | 路徑 | 說明 |
 | --- | --- | --- |
-| client → server | `SendMessage(conversationId, clientMsgId, body)` | 回傳 `MessageDto` |
-| client → server | `SetRead(conversationId, seq)` | 回傳最後已讀 seq |
-| server → client | `message`、`read` | 推給該對話群組 |
+| POST | `/api/auth/register`、`/api/auth/login`、`/api/auth/logout` | Cookie 認證 |
+| GET | `/api/auth/me` | 目前使用者 |
+| GET | `/api/users/{handle}` | 以 handle 查使用者（開新對話用） |
+| GET | `/api/conversations` | 對話清單（含 `lastSeq`／`lastReadSeq`） |
+| POST | `/api/conversations/direct` | `{ otherUserId }` |
+| GET | `/api/conversations/{id}/messages?sinceSeq=&limit=` | 分頁／補拉 |
+| POST | `/api/conversations/{id}/read` | `{ seq }` |
+| POST | `/api/friends/requests` | `{ handle }` |
+| GET | `/api/friends/requests` | 待處理邀請 |
+| POST | `/api/friends/requests/{id}/accept`、`/reject` | 回覆邀請 |
 
-## 已知限制
-
-- **SQLite 不支援 `DateTimeOffset` 排序**：`ChatDbContext.ConfigureConventions` 用 `DateTimeOffsetToBinaryConverter` 把時間存成 ticks，讓 `ORDER BY` 可用。Postgres 原生支援，切換時應移除該轉換。
-- **`seq` 發號目前靠 SQLite 的單寫入者特性**；換 Postgres 時要改成 `SELECT ... FOR UPDATE`（見 `ChatService.AppendMessageAsync` 註解）。
-- 沒有內建限流；`SendMessage` 目前只驗 membership 與長度。
+Hub：`/hubs/chat`
+- client → server：`SendMessage(conversationId, clientMsgId, body)`、`SetRead(conversationId, seq)`
+- server → client：`message`、`read`、`presence`、`friendRequest`
 
 ## 部署
 
 ```powershell
 cd deploy
+$env:POSTGRES_PASSWORD = "change-me"
 docker compose up -d --build
 ```
 
-`Caddyfile` 預設只監聽 `:80` 並反向代理到 `api:8080`；換成網域後 Caddy 會自動處理 TLS 與 WebSocket upgrade。Postgres／Redis 服務已在 compose 中註解掉，等 provider 切換時再啟用（`DESIGN.md` §10）。
+單一容器同時提供 API 與前端（Dockerfile 先用 Node 建置 `web/`，再複製到 `wwwroot`）。
+Caddy 只監聽 `:80`，換成網域後會自動處理 TLS 與 WebSocket upgrade。
+
+## 已知限制
+
+- **presence 與限流都在記憶體**：重啟歸零、多實例不共用。`IPresenceStore` 已是介面，
+  換 Redis 只需改註冊；限流同理。
+- **Postgres 尚未進入 CI**：provider 切換與序號配置的 SQL 是刻意寫成可攜的，但測試仍只跑
+  SQLite（本機 Docker daemon 當時未啟動，無法實測）。上線前請用
+  `Database__Provider=postgres` 跑一次完整流程。
+- **沒有 migrations**：啟動時用 `EnsureCreated()`；正式環境應改為 `dotnet ef database update`。
+- 好友請求目前只有 API 與 hub 事件，前端尚未有邀請 UI。

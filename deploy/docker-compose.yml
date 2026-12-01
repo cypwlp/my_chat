@@ -5,9 +5,26 @@ services:
       dockerfile: src/Chat.Api/Dockerfile
     environment:
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__Chat: "Data Source=/data/chat.db"
+      Database__Provider: postgres
+      ConnectionStrings__Chat: "Host=postgres;Port=5432;Database=chat;Username=chat;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: chat
+      POSTGRES_USER: chat
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
     volumes:
-      - chat-data:/data
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chat -d chat"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     restart: unless-stopped
 
   caddy:
@@ -23,24 +40,15 @@ services:
       - caddy-config:/config
     restart: unless-stopped
 
-  # Not wired yet — the API still uses SQLite. When the EF Core provider is
-  # switched (see DESIGN.md §10), uncomment and point ConnectionStrings__Chat at
-  # the Postgres instance, then add Redis for presence and the SignalR backplane.
-  #
-  # postgres:
-  #   image: postgres:17
-  #   environment:
-  #     POSTGRES_DB: chat
-  #     POSTGRES_USER: chat
-  #     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
-  #   volumes:
-  #     - pg-data:/var/lib/postgresql/data
+  # Presence and the hub backplane are still in-process. Enable Redis and swap
+  # IPresenceStore for a Redis-backed implementation when running more than one
+  # API instance (DESIGN.md §5.5).
   #
   # redis:
   #   image: redis:7-alpine
   #   command: ["redis-server", "--appendonly", "yes"]
 
 volumes:
-  chat-data:
+  pg-data:
   caddy-data:
   caddy-config:
