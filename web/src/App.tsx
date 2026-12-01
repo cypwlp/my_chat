@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { HubConnection } from "@microsoft/signalr";
 import { api } from "./api";
 import { connectHub, type HubState } from "./signalr";
-import type { ConversationDto, MessageDto, UserDto } from "./types";
+import type { ConversationDto, FriendRequestView, MessageDto, UserDto } from "./types";
 
 type AuthMode = "login" | "register";
 
@@ -19,6 +19,8 @@ export default function App() {
   const [messages, setMessages] = useState<MessageDto[]>([]);
   const [draft, setDraft] = useState("");
   const [peerHandle, setPeerHandle] = useState("");
+  const [requests, setRequests] = useState<FriendRequestView[]>([]);
+  const [online, setOnline] = useState<string[]>([]);
   const [hubState, setHubState] = useState<HubState>("disconnected");
 
   const hubRef = useRef<HubConnection | null>(null);
@@ -57,6 +59,14 @@ export default function App() {
     if (seq <= (lastSeqRef.current[conversationId] ?? 0)) return;
     lastSeqRef.current = { ...lastSeqRef.current, [conversationId]: seq };
     persistSeqs();
+  }
+
+  async function refreshRequests() {
+    try {
+      setRequests(await api.friendRequests());
+    } catch {
+      setRequests([]);
+    }
   }
 
   async function refreshConversations() {
@@ -119,6 +129,18 @@ export default function App() {
         onReconnected: () => {
           void catchUp();
         },
+        onFriendRequest: () => {
+          void refreshRequests();
+        },
+        onPresence: (userId, isOnline) => {
+          setOnline((current) =>
+            isOnline
+              ? current.includes(userId)
+                ? current
+                : [...current, userId]
+              : current.filter((id) => id !== userId),
+          );
+        },
       });
       hubRef.current = connection;
       setHubState("connecting");
@@ -126,6 +148,7 @@ export default function App() {
       setHubState("connected");
 
       const list = await refreshConversations();
+      await refreshRequests();
       if (list.length > 0) {
         await openConversation(list[0].id);
       }
@@ -178,6 +201,34 @@ export default function App() {
       await refreshConversations();
       await openConversation(conversation.id);
       setPeerHandle("");
+    } catch (caught) {
+      setError(String(caught));
+    }
+  };
+
+  const addFriend = async () => {
+    const target = peerHandle.trim().replace(/^@/, "");
+    if (!target) return;
+    setError("");
+    try {
+      await api.sendFriendRequest(target);
+      setPeerHandle("");
+      await refreshRequests();
+    } catch (caught) {
+      setError(String(caught));
+    }
+  };
+
+  const respondToRequest = async (id: string, accept: boolean) => {
+    setError("");
+    try {
+      if (accept) {
+        await api.acceptFriendRequest(id);
+      } else {
+        await api.rejectFriendRequest(id);
+      }
+      await refreshRequests();
+      await refreshConversations();
     } catch (caught) {
       setError(String(caught));
     }
@@ -295,7 +346,27 @@ export default function App() {
             }}
           />
           <button onClick={() => void startChat()}>Open</button>
+          <button className="ghost" onClick={() => void addFriend()}>
+            Add friend
+          </button>
         </div>
+
+        {requests.length > 0 ? (
+          <div className="requests">
+            <div className="requests-title">Friend requests</div>
+            {requests.map((request) => (
+              <div className="request" key={request.id}>
+                <span className="title">@{request.fromHandle}</span>
+                <div className="request-actions">
+                  <button onClick={() => void respondToRequest(request.id, true)}>Accept</button>
+                  <button className="ghost" onClick={() => void respondToRequest(request.id, false)}>
+                    Reject
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
 
         <div className="conversations">
           {conversations.length === 0 ? (
@@ -329,6 +400,9 @@ export default function App() {
             <strong>{active ? (active.title ?? "Direct message") : "Pick a conversation"}</strong>
             <span className={`hub ${hubState}`}>{hubState}</span>
           </div>
+          {online.length > 0 ? (
+            <span className="online-count">{online.length} online</span>
+          ) : null}
           {error ? <span className="error inline">{error}</span> : null}
         </header>
 

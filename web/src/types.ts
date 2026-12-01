@@ -20,3 +20,11 @@ export interface ConversationDto {
   lastSeq: number;
   lastReadSeq: number;
 }
+
+export interface FriendRequestView {
+  id: string;
+  fromUserId: string;
+  fromHandle: string;
+  fromDisplayName: string;
+  createdAt: string;
+}

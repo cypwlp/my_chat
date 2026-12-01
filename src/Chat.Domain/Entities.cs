@@ -104,6 +104,13 @@ public sealed class FriendRequest
     public DateTimeOffset? ResolvedAt { get; set; }
 }
 
+public sealed record FriendRequestView(
+    Guid Id,
+    Guid FromUserId,
+    string FromHandle,
+    string FromDisplayName,
+    DateTimeOffset CreatedAt);
+
 public sealed record ConversationSummary(
     Guid Id,
     string Kind,

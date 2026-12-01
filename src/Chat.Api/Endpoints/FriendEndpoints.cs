@@ -60,8 +60,8 @@ public static class FriendEndpoints
             ChatService chat,
             CancellationToken cancellationToken) =>
         {
-            var incoming = await chat.ListIncomingAsync(principal.UserId(), cancellationToken);
-            return Results.Ok(incoming.Select(ToDto));
+            var incoming = await chat.ListIncomingViewAsync(principal.UserId(), cancellationToken);
+            return Results.Ok(incoming);
         });
 
         group.MapPost("/requests/{requestId:guid}/accept", (

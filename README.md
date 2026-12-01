@@ -21,7 +21,7 @@
 | 好友請求 | ✅ 送出／列出／接受／拒絕，接受後自動建立 direct 對話 |
 | 訊息限流 | ✅ 每使用者 20 則／10 秒（Hub 拋 `HubException`） |
 | 線上狀態 | ✅ 記憶體 presence + `presence` 事件（多連線計數） |
-| 網頁前端 | ✅ 登入／註冊、對話列表與未讀、氣泡式訊息、即時推送、重連補拉 |
+| 網頁前端 | ✅ 登入／註冊、對話列表與未讀、氣泡式訊息、即時推送、重連補拉、好友邀請卡片、線上人數 |
 
 尚未實作：附件上傳、群組管理、Postgres migrations、Redis（presence 與 backplane）、Web Push。
 
@@ -84,4 +84,3 @@ Caddy 只監聽 `:80`，換成網域後會自動處理 TLS 與 WebSocket upgrade
   SQLite（本機 Docker daemon 當時未啟動，無法實測）。上線前請用
   `Database__Provider=postgres` 跑一次完整流程。
 - **沒有 migrations**：啟動時用 `EnsureCreated()`；正式環境應改為 `dotnet ef database update`。
-- 好友請求目前只有 API 與 hub 事件，前端尚未有邀請 UI。

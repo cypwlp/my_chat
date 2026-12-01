@@ -240,4 +240,20 @@ public sealed class ChatServiceTests : IDisposable
         Assert.True(presence.Disconnect(user, "connection-b"));
         Assert.False(presence.IsOnline(user));
     }
+
+    [Fact]
+    public async Task Incoming_requests_include_the_senders_handle()
+    {
+        await using var context = NewContext();
+        var chat = new ChatService(context);
+        var alice = await chat.RegisterAsync("alice", "Alice", "password123", CancellationToken.None);
+        var bob = await chat.RegisterAsync("bob", "Bob", "password123", CancellationToken.None);
+        await chat.SendFriendRequestAsync(alice.Id, "bob", CancellationToken.None);
+
+        var view = await chat.ListIncomingViewAsync(bob.Id, CancellationToken.None);
+
+        var single = Assert.Single(view);
+        Assert.Equal("alice", single.FromHandle);
+        Assert.Equal("Alice", single.FromDisplayName);
+    }
 }

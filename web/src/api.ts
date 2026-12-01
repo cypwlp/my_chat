@@ -1,4 +1,4 @@
-import type { ConversationDto, MessageDto, UserDto } from "./types";
+import type { ConversationDto, FriendRequestView, MessageDto, UserDto } from "./types";
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(path, {
@@ -44,6 +44,16 @@ export const api = {
     request<MessageDto[]>(
       `/api/conversations/${conversationId}/messages?sinceSeq=${sinceSeq}&limit=200`,
     ),
+  friendRequests: () => request<FriendRequestView[]>("/api/friends/requests"),
+  sendFriendRequest: (handle: string) =>
+    request<FriendRequestView>("/api/friends/requests", {
+      method: "POST",
+      body: JSON.stringify({ handle }),
+    }),
+  acceptFriendRequest: (id: string) =>
+    request<FriendRequestView>(`/api/friends/requests/${id}/accept`, { method: "POST" }),
+  rejectFriendRequest: (id: string) =>
+    request<FriendRequestView>(`/api/friends/requests/${id}/reject`, { method: "POST" }),
   markRead: (conversationId: string, seq: number) =>
     request<{ lastReadSeq: number }>(`/api/conversations/${conversationId}/read`, {
       method: "POST",

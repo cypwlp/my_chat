@@ -364,6 +364,21 @@ public sealed class ChatService(ChatDbContext db)
             .OrderByDescending(request => request.CreatedAt)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<FriendRequestView>> ListIncomingViewAsync(
+        Guid userId,
+        CancellationToken cancellationToken) =>
+        await (from request in db.FriendRequests
+               join user in db.Users on request.FromUserId equals user.Id
+               where request.ToUserId == userId && request.State == FriendRequestState.Pending
+               orderby request.CreatedAt descending
+               select new FriendRequestView(
+                   request.Id,
+                   request.FromUserId,
+                   user.Handle,
+                   user.DisplayName,
+                   request.CreatedAt))
+            .ToListAsync(cancellationToken);
+
     public async Task<FriendRequest> RespondAsync(
         Guid requestId,
         Guid userId,
