@@ -1,0 +1,173 @@
+using Chat.Domain;
+using Chat.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+
+namespace Chat.Tests;
+
+public sealed class ChatServiceTests : IDisposable
+{
+    private readonly string _databasePath =
+        Path.Combine(Path.GetTempPath(), $"chat-test-{Guid.NewGuid():N}.db");
+
+    private ChatDbContext NewContext()
+    {
+        var options = new DbContextOptionsBuilder<ChatDbContext>()
+            .UseSqlite($"Data Source={_databasePath}")
+            .Options;
+        var context = new ChatDbContext(options);
+        context.Database.EnsureCreated();
+        return context;
+    }
+
+    public void Dispose()
+    {
+        foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
+        {
+            try
+            {
+                File.Delete(_databasePath + suffix);
+            }
+            catch (IOException)
+            {
+                // Best effort; the OS will clean the temp directory.
+            }
+        }
+    }
+
+    private static async Task<(ChatService Chat, User Alice, User Bob, Conversation Conversation)> SeedAsync(
+        ChatDbContext context)
+    {
+        var chat = new ChatService(context);
+        var alice = await chat.RegisterAsync("alice", "Alice", "password123", CancellationToken.None);
+        var bob = await chat.RegisterAsync("bob", "Bob", "password123", CancellationToken.None);
+        var conversation = await chat.CreateDirectAsync(alice.Id, bob.Id, CancellationToken.None);
+        return (chat, alice, bob, conversation);
+    }
+
+    [Fact]
+    public async Task AppendMessage_assigns_one_monotonic_sequence_per_conversation()
+    {
+        await using var context = NewContext();
+        var (chat, alice, _, conversation) = await SeedAsync(context);
+        var other = await chat.RegisterAsync("carol", "Carol", "password123", CancellationToken.None);
+        var second = await chat.CreateDirectAsync(alice.Id, other.Id, CancellationToken.None);
+
+        var first = await chat.AppendMessageAsync(conversation.Id, alice.Id, "c1", "hello", CancellationToken.None);
+        var next = await chat.AppendMessageAsync(conversation.Id, alice.Id, "c2", "world", CancellationToken.None);
+        var elsewhere = await chat.AppendMessageAsync(second.Id, alice.Id, "c3", "hi carol", CancellationToken.None);
+
+        Assert.Equal(1L, first.Seq);
+        Assert.Equal(2L, next.Seq);
+        Assert.True(elsewhere.Seq == 1, "sequences are scoped to a conversation");
+    }
+
+    [Fact]
+    public async Task AppendMessage_is_idempotent_for_a_repeated_client_message_id()
+    {
+        await using var context = NewContext();
+        var (chat, alice, _, conversation) = await SeedAsync(context);
+
+        var first = await chat.AppendMessageAsync(conversation.Id, alice.Id, "same-id", "once", CancellationToken.None);
+        var again = await chat.AppendMessageAsync(conversation.Id, alice.Id, "same-id", "once", CancellationToken.None);
+
+        Assert.Equal(first.Id, again.Id);
+        Assert.Equal(1, await context.Messages.CountAsync());
+    }
+
+    [Fact]
+    public async Task Messages_can_be_pulled_incrementally_with_since_seq()
+    {
+        await using var context = NewContext();
+        var (chat, alice, bob, conversation) = await SeedAsync(context);
+
+        for (var index = 0; index < 5; index++)
+        {
+            await chat.AppendMessageAsync(conversation.Id, alice.Id, $"m{index}", $"message {index}", CancellationToken.None);
+        }
+
+        var afterTwo = await chat.GetMessagesAsync(conversation.Id, bob.Id, 2, 50, CancellationToken.None);
+
+        Assert.Equal(new long[] { 3, 4, 5 }, afterTwo.Select(message => message.Seq).ToArray());
+    }
+
+    [Fact]
+    public async Task Non_members_cannot_read_or_write()
+    {
+        await using var context = NewContext();
+        var (chat, alice, _, conversation) = await SeedAsync(context);
+        var outsider = await chat.RegisterAsync("mallory", "Mallory", "password123", CancellationToken.None);
+
+        await Assert.ThrowsAsync<NotAMemberException>(() =>
+            chat.GetMessagesAsync(conversation.Id, outsider.Id, 0, 50, CancellationToken.None));
+
+        await Assert.ThrowsAsync<NotAMemberException>(() =>
+            chat.AppendMessageAsync(conversation.Id, outsider.Id, "x", "let me in", CancellationToken.None));
+
+        Assert.True(await chat.IsMemberAsync(conversation.Id, alice.Id, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Read_marker_never_moves_backwards()
+    {
+        await using var context = NewContext();
+        var (chat, alice, bob, conversation) = await SeedAsync(context);
+
+        await chat.AppendMessageAsync(conversation.Id, alice.Id, "a", "1", CancellationToken.None);
+        await chat.AppendMessageAsync(conversation.Id, alice.Id, "b", "2", CancellationToken.None);
+
+        Assert.Equal(2L, await chat.MarkReadAsync(conversation.Id, bob.Id, 2, CancellationToken.None));
+        Assert.Equal(2L, await chat.MarkReadAsync(conversation.Id, bob.Id, 1, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Conversation_list_reports_last_seq_and_unread_baseline()
+    {
+        await using var context = NewContext();
+        var (chat, alice, bob, conversation) = await SeedAsync(context);
+        await chat.AppendMessageAsync(conversation.Id, alice.Id, "a", "1", CancellationToken.None);
+        await chat.AppendMessageAsync(conversation.Id, alice.Id, "b", "2", CancellationToken.None);
+        await chat.MarkReadAsync(conversation.Id, bob.Id, 1, CancellationToken.None);
+
+        var forBob = await chat.ListConversationsAsync(bob.Id, CancellationToken.None);
+
+        var single = Assert.Single(forBob);
+        Assert.Equal(2L, single.LastSeq);
+        Assert.Equal(1L, single.LastReadSeq);
+        Assert.Equal("direct", single.Kind);
+    }
+
+    [Fact]
+    public async Task Registration_validates_handle_password_and_uniqueness()
+    {
+        await using var context = NewContext();
+        var chat = new ChatService(context);
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            chat.RegisterAsync("No Spaces", "X", "password123", CancellationToken.None));
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            chat.RegisterAsync("short", "X", "1234567", CancellationToken.None));
+
+        await chat.RegisterAsync("alice", "Alice", "password123", CancellationToken.None);
+        await Assert.ThrowsAsync<HandleTakenException>(() =>
+            chat.RegisterAsync("ALICE", "Impostor", "password123", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Passwords_are_salted_and_verifiable()
+    {
+        var first = PasswordHasher.Hash("password123");
+        var second = PasswordHasher.Hash("password123");
+
+        Assert.NotEqual(first, second);
+        Assert.True(PasswordHasher.Verify("password123", first));
+        Assert.False(PasswordHasher.Verify("password124", first));
+        Assert.False(PasswordHasher.Verify("password123", "not-a-hash"));
+
+        await using var context = NewContext();
+        var chat = new ChatService(context);
+        await chat.RegisterAsync("alice", "Alice", "password123", CancellationToken.None);
+
+        Assert.NotNull(await chat.AuthenticateAsync("alice", "password123", CancellationToken.None));
+        Assert.Null(await chat.AuthenticateAsync("alice", "wrong-password", CancellationToken.None));
+    }
+}

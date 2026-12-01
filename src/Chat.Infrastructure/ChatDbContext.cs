@@ -1,0 +1,90 @@
+using Chat.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace Chat.Infrastructure;
+
+public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : DbContext(options)
+{
+    public DbSet<User> Users => Set<User>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<ConversationMember> ConversationMembers => Set<ConversationMember>();
+    public DbSet<Message> Messages => Set<Message>();
+    public DbSet<FriendRequest> FriendRequests => Set<FriendRequest>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
+    {
+        // SQLite has no DateTimeOffset ordering (and stores it as text), which
+        // breaks ORDER BY on conversations and messages. A binary converter
+        // stores ticks as INTEGER so ordering works. Postgres stores timestamptz
+        // natively and does not need this convention.
+        configuration.Properties<DateTimeOffset>()
+            .HaveConversion<DateTimeOffsetToBinaryConverter>();
+        configuration.Properties<DateTimeOffset?>()
+            .HaveConversion<DateTimeOffsetToBinaryConverter>();
+    }
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        model.Entity<User>(entity =>
+        {
+            entity.ToTable("users");
+            entity.HasKey(user => user.Id);
+            entity.Property(user => user.Handle).HasMaxLength(64).IsRequired();
+            entity.Property(user => user.DisplayName).HasMaxLength(128).IsRequired();
+            entity.Property(user => user.AvatarUrl).HasMaxLength(512);
+            entity.Property(user => user.PasswordHash).HasMaxLength(256);
+            entity.HasIndex(user => user.Handle).IsUnique();
+        });
+
+        model.Entity<Conversation>(entity =>
+        {
+            entity.ToTable("conversations");
+            entity.HasKey(conversation => conversation.Id);
+            entity.Property(conversation => conversation.Title).HasMaxLength(128);
+            entity.HasMany(conversation => conversation.Members)
+                .WithOne(member => member.Conversation!)
+                .HasForeignKey(member => member.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ConversationMember>(entity =>
+        {
+            entity.ToTable("conversation_members");
+            entity.HasKey(member => new { member.ConversationId, member.UserId });
+            entity.HasOne(member => member.User)
+                .WithMany()
+                .HasForeignKey(member => member.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(member => member.UserId);
+        });
+
+        model.Entity<Message>(entity =>
+        {
+            entity.ToTable("messages");
+            entity.HasKey(message => message.Id);
+            entity.Property(message => message.Body).HasMaxLength(8000);
+            entity.Property(message => message.ClientMsgId).HasMaxLength(64);
+
+            // The ordering guarantee clients rely on: one sequence per conversation.
+            entity.HasIndex(message => new { message.ConversationId, message.Seq }).IsUnique();
+
+            // Retries of the same send must collapse into one row. SQLite (and
+            // Postgres) treat NULLs as distinct, so legacy rows are unaffected.
+            entity.HasIndex(message => new { message.ConversationId, message.SenderId, message.ClientMsgId })
+                .IsUnique();
+
+            entity.HasOne<Conversation>()
+                .WithMany(conversation => conversation.Messages)
+                .HasForeignKey(message => message.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<FriendRequest>(entity =>
+        {
+            entity.ToTable("friend_requests");
+            entity.HasKey(request => request.Id);
+            entity.HasIndex(request => new { request.FromUserId, request.ToUserId }).IsUnique();
+        });
+    }
+}

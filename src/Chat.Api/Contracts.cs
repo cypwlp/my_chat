@@ -1,0 +1,56 @@
+using System.Security.Claims;
+using Chat.Domain;
+
+namespace Chat.Api.Contracts;
+
+public sealed record RegisterRequest(string Handle, string DisplayName, string Password);
+
+public sealed record LoginRequest(string Handle, string Password);
+
+public sealed record CreateDirectRequest(Guid OtherUserId);
+
+public sealed record SetReadRequest(long Seq);
+
+public sealed record UserDto(Guid Id, string Handle, string DisplayName)
+{
+    public static UserDto From(User user) => new(user.Id, user.Handle, user.DisplayName);
+
+    public static UserDto FromPrincipal(ClaimsPrincipal principal) => new(
+        Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!),
+        principal.FindFirstValue(ClaimTypes.Name) ?? string.Empty,
+        principal.FindFirstValue(ClaimTypes.GivenName)
+            ?? principal.FindFirstValue(ClaimTypes.Name)
+            ?? string.Empty);
+}
+
+public sealed record MessageDto(
+    Guid Id,
+    Guid ConversationId,
+    long Seq,
+    Guid SenderId,
+    string? Body,
+    DateTimeOffset CreatedAt)
+{
+    public static MessageDto From(Message message) => new(
+        message.Id,
+        message.ConversationId,
+        message.Seq,
+        message.SenderId,
+        message.Body,
+        message.CreatedAt);
+}
+
+public sealed record ConversationDto(
+    Guid Id,
+    string Kind,
+    string? Title,
+    long LastSeq,
+    long LastReadSeq)
+{
+    public static ConversationDto From(Conversation conversation, long lastReadSeq) => new(
+        conversation.Id,
+        conversation.Kind == ConversationKind.Direct ? "direct" : "group",
+        conversation.Title,
+        conversation.NextSeq - 1,
+        lastReadSeq);
+}

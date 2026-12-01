@@ -1,0 +1,7 @@
+# Local development: plain HTTP on localhost.
+# Production: replace the address with your domain and Caddy provisions TLS
+# automatically; WebSocket upgrades for /hubs/chat need no extra configuration.
+:80 {
+	encode zstd gzip
+	reverse_proxy api:8080
+}

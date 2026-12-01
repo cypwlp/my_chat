@@ -1,0 +1,46 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: src/Chat.Api/Dockerfile
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Chat: "Data Source=/data/chat.db"
+    volumes:
+      - chat-data:/data
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+  # Not wired yet — the API still uses SQLite. When the EF Core provider is
+  # switched (see DESIGN.md §10), uncomment and point ConnectionStrings__Chat at
+  # the Postgres instance, then add Redis for presence and the SignalR backplane.
+  #
+  # postgres:
+  #   image: postgres:17
+  #   environment:
+  #     POSTGRES_DB: chat
+  #     POSTGRES_USER: chat
+  #     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+  #   volumes:
+  #     - pg-data:/var/lib/postgresql/data
+  #
+  # redis:
+  #   image: redis:7-alpine
+  #   command: ["redis-server", "--appendonly", "yes"]
+
+volumes:
+  chat-data:
+  caddy-data:
+  caddy-config:
