@@ -1,0 +1,73 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: dotnet + web + postgres smoke
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chat
+          POSTGRES_USER: chat
+          POSTGRES_PASSWORD: chat
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U chat -d chat"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: dotnet test (SQLite provider)
+        run: dotnet test Chat.slnx --nologo
+
+      - name: Web build and component tests
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      # Runs against the service container, so migrations, the seq allocator and
+      # the hub are exercised on the real provider, not just SQLite.
+      - name: Start API on Postgres
+        env:
+          ConnectionStrings__Chat: Host=127.0.0.1;Port=5432;Database=chat;Username=chat;Password=chat
+          Database__Provider: postgres
+        run: |
+          dotnet run --project src/Chat.Api --urls http://127.0.0.1:5210 &
+          for _ in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:5210/healthz > /dev/null; then break; fi
+            sleep 2
+          done
+          curl -s http://127.0.0.1:5210/healthz
+
+      - name: End-to-end smoke
+        working-directory: web
+        run: node scripts/smoke.mjs http://127.0.0.1:5210
