@@ -20,6 +20,8 @@ export default function App() {
   const [draft, setDraft] = useState("");
   const [peerHandle, setPeerHandle] = useState("");
   const [requests, setRequests] = useState<FriendRequestView[]>([]);
+  const [groupTitle, setGroupTitle] = useState("");
+  const [groupHandles, setGroupHandles] = useState("");
   const [online, setOnline] = useState<string[]>([]);
   const [hubState, setHubState] = useState<HubState>("disconnected");
 
@@ -132,6 +134,9 @@ export default function App() {
         onFriendRequest: () => {
           void refreshRequests();
         },
+        onConversationUpdated: () => {
+          void refreshConversations();
+        },
         onPresence: (userId, isOnline) => {
           setOnline((current) =>
             isOnline
@@ -229,6 +234,49 @@ export default function App() {
       }
       await refreshRequests();
       await refreshConversations();
+    } catch (caught) {
+      setError(String(caught));
+    }
+  };
+
+  const createGroup = async () => {
+    const title = groupTitle.trim();
+    const handles = groupHandles
+      .split(",")
+      .map((value) => value.trim().replace(/^@/, ""))
+      .filter(Boolean);
+    if (!title) return;
+    setError("");
+    try {
+      const members = await Promise.all(handles.map((handle) => api.userByHandle(handle)));
+      const conversation = await api.createGroup(
+        title,
+        members.map((member) => member.id),
+      );
+      await refreshConversations();
+      await openConversation(conversation.id);
+      setGroupTitle("");
+      setGroupHandles("");
+    } catch (caught) {
+      setError(String(caught));
+    }
+  };
+
+  const attach = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    const conversationId = activeIdRef.current;
+    if (!file || !conversationId) return;
+    setError("");
+    try {
+      const attachment = await api.uploadAttachment(file);
+      await hubRef.current?.invoke(
+        "SendAttachment",
+        conversationId,
+        crypto.randomUUID(),
+        attachment.id,
+        null,
+      );
     } catch (caught) {
       setError(String(caught));
     }
@@ -351,6 +399,20 @@ export default function App() {
           </button>
         </div>
 
+        <div className="new-chat group-create">
+          <input
+            value={groupTitle}
+            onChange={(event) => setGroupTitle(event.target.value)}
+            placeholder="New group title"
+          />
+          <input
+            value={groupHandles}
+            onChange={(event) => setGroupHandles(event.target.value)}
+            placeholder="@a, @b"
+          />
+          <button onClick={() => void createGroup()}>Create</button>
+        </div>
+
         {requests.length > 0 ? (
           <div className="requests">
             <div className="requests-title">Friend requests</div>
@@ -413,9 +475,26 @@ export default function App() {
             messages.map((message) => (
               <div
                 key={message.id}
-                className={`bubble ${message.senderId === user.id ? "mine" : "theirs"}`}
+                className={`bubble ${message.senderId === user.id ? "mine" : "theirs"} ${message.kind}`}
               >
-                <div className="body">{message.body}</div>
+                {message.kind === "image" && message.attachmentId ? (
+                  <img
+                    className="attachment"
+                    src={`/api/attachments/${message.attachmentId}`}
+                    alt={message.body ?? "image"}
+                  />
+                ) : message.kind === "file" && message.attachmentId ? (
+                  <a
+                    className="attachment-file"
+                    href={`/api/attachments/${message.attachmentId}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {message.body}
+                  </a>
+                ) : (
+                  <div className="body">{message.body}</div>
+                )}
                 <div className="stamp">
                   #{message.seq} · {new Date(message.createdAt).toLocaleTimeString()}
                 </div>
@@ -425,6 +504,10 @@ export default function App() {
         </div>
 
         <footer>
+          <label className="attach">
+            <input type="file" onChange={(event) => void attach(event)} disabled={!active} />
+            Attach
+          </label>
           <textarea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}

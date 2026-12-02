@@ -11,6 +11,7 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : DbC
     public DbSet<ConversationMember> ConversationMembers => Set<ConversationMember>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<FriendRequest> FriendRequests => Set<FriendRequest>();
+    public DbSet<Attachment> Attachments => Set<Attachment>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
     {
@@ -80,6 +81,17 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : DbC
                 .WithMany(conversation => conversation.Messages)
                 .HasForeignKey(message => message.ConversationId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<Attachment>(entity =>
+        {
+            entity.ToTable("attachments");
+            entity.HasKey(attachment => attachment.Id);
+            entity.Property(attachment => attachment.FileName).HasMaxLength(256).IsRequired();
+            entity.Property(attachment => attachment.Mime).HasMaxLength(128).IsRequired();
+            entity.Property(attachment => attachment.Sha256).HasMaxLength(64).IsRequired();
+            entity.Property(attachment => attachment.StorageKey).HasMaxLength(256).IsRequired();
+            entity.HasIndex(attachment => attachment.OwnerId);
         });
 
         model.Entity<FriendRequest>(entity =>

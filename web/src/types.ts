@@ -4,6 +4,8 @@ export interface UserDto {
   displayName: string;
 }
 
+export type MessageKind = "text" | "image" | "file" | "system";
+
 export interface MessageDto {
   id: string;
   conversationId: string;
@@ -11,6 +13,23 @@ export interface MessageDto {
   senderId: string;
   body: string | null;
   createdAt: string;
+  kind: MessageKind;
+  attachmentId: string | null;
+}
+
+export interface AttachmentDto {
+  id: string;
+  fileName: string;
+  mime: string;
+  bytes: number;
+}
+
+export interface MemberView {
+  userId: string;
+  handle: string;
+  displayName: string;
+  role: string;
+  joinedAt: string;
 }
 
 export interface ConversationDto {

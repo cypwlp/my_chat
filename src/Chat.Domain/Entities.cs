@@ -94,6 +94,18 @@ public sealed class Message
     public DateTimeOffset? DeletedAt { get; set; }
 }
 
+public sealed class Attachment
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid OwnerId { get; set; }
+    public string FileName { get; set; } = string.Empty;
+    public string Mime { get; set; } = "application/octet-stream";
+    public long Bytes { get; set; }
+    public string Sha256 { get; set; } = string.Empty;
+    public string StorageKey { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class FriendRequest
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -103,6 +115,13 @@ public sealed class FriendRequest
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ResolvedAt { get; set; }
 }
+
+public sealed record MemberView(
+    Guid UserId,
+    string Handle,
+    string DisplayName,
+    string Role,
+    DateTimeOffset JoinedAt);
 
 public sealed record FriendRequestView(
     Guid Id,

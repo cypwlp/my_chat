@@ -48,6 +48,8 @@ beforeEach(() => {
       senderId: "u2",
       body: "hello there",
       createdAt: new Date().toISOString(),
+      kind: "text",
+      attachmentId: null,
     },
   ]);
   apiMock.markRead.mockResolvedValue({ lastReadSeq: 1 });

@@ -12,4 +12,8 @@ public sealed record FriendRequestNotification(
 public interface IChatNotifier
 {
     Task FriendRequestAsync(Guid userId, FriendRequestNotification notification, CancellationToken cancellationToken);
+
+    /// <summary>Tells a user that their membership or a conversation changed, so
+    /// the client can refresh its conversation list.</summary>
+    Task ConversationChangedAsync(Guid userId, Guid conversationId, CancellationToken cancellationToken);
 }

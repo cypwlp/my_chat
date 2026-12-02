@@ -45,17 +45,26 @@ async function register(handle) {
   return { user: response.json, cookie };
 }
 
+// Set SMOKE_TRANSPORT=websockets to exercise the real upgrade path (through a
+// reverse proxy, for example). Long polling is the default because it needs no
+// extra Node dependencies.
+const transport =
+  process.env.SMOKE_TRANSPORT === "websockets"
+    ? HttpTransportType.WebSockets
+    : HttpTransportType.LongPolling;
+
 function hub(cookie) {
   return new HubConnectionBuilder()
     .withUrl(`${base}/hubs/chat`, {
       headers: { Cookie: cookie },
-      transport: HttpTransportType.LongPolling,
+      transport,
     })
     .build();
 }
 
 const alice = await register(`alice_${suffix}`);
 const bob = await register(`bob_${suffix}`);
+const stranger = await register(`carol_${suffix}`);
 
 const conversation = await call("/api/conversations/direct", {
   method: "POST",
@@ -101,7 +110,58 @@ const list = await call("/api/conversations", { cookie: bob.cookie });
 const summary = list.json.find((item) => item.id === conversationId);
 check("conversation reports lastSeq", summary?.lastSeq === 3, JSON.stringify(summary));
 
-const stranger = await register(`carol_${suffix}`);
+// --- groups -----------------------------------------------------------------
+const group = await call("/api/conversations/group", {
+  method: "POST",
+  cookie: alice.cookie,
+  body: { title: "Team", memberIds: [bob.user.id] },
+});
+check("create group", group.status === 200 && group.json.kind === "group", JSON.stringify(group.json));
+
+const members = await call(`/api/conversations/${group.json.id}/members`, { cookie: bob.cookie });
+check("group members visible to members", members.json?.length === 2, JSON.stringify(members.json));
+
+const outsiderAdd = await call(`/api/conversations/${group.json.id}/members`, {
+  method: "POST",
+  cookie: bob.cookie,
+  body: { userId: stranger.user.id },
+});
+check("plain members cannot add people", outsiderAdd.status === 400, String(outsiderAdd.status));
+
+// --- attachments -------------------------------------------------------------
+const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const form = new FormData();
+form.append("file", new Blob([png], { type: "image/png" }), "pixel.png");
+const upload = await fetch(`${base}/api/attachments`, {
+  method: "POST",
+  headers: { Cookie: alice.cookie },
+  body: form,
+});
+const attachment = await upload.json();
+check(
+  "upload sniffs the mime type",
+  upload.status === 200 && attachment.mime === "image/png",
+  JSON.stringify(attachment),
+);
+
+const withAttachment = await aliceHub.invoke(
+  "SendAttachment",
+  conversationId,
+  "att-1",
+  attachment.id,
+  null,
+);
+check("attachment message kind", withAttachment.kind === "image" && withAttachment.attachmentId === attachment.id);
+
+const download = await fetch(`${base}/api/attachments/${attachment.id}`, {
+  headers: { Cookie: bob.cookie },
+});
+check(
+  "members can download the file",
+  download.status === 200 && (download.headers.get("content-type") ?? "").startsWith("image/png"),
+  String(download.status),
+);
+
 const forbidden = await call(`/api/conversations/${conversationId}/messages`, {
   cookie: stranger.cookie,
 });

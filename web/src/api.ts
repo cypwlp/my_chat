@@ -1,4 +1,11 @@
-import type { ConversationDto, FriendRequestView, MessageDto, UserDto } from "./types";
+import type {
+  AttachmentDto,
+  ConversationDto,
+  FriendRequestView,
+  MemberView,
+  MessageDto,
+  UserDto,
+} from "./types";
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(path, {
@@ -54,6 +61,35 @@ export const api = {
     request<FriendRequestView>(`/api/friends/requests/${id}/accept`, { method: "POST" }),
   rejectFriendRequest: (id: string) =>
     request<FriendRequestView>(`/api/friends/requests/${id}/reject`, { method: "POST" }),
+  createGroup: (title: string, memberIds: string[]) =>
+    request<ConversationDto>("/api/conversations/group", {
+      method: "POST",
+      body: JSON.stringify({ title, memberIds }),
+    }),
+  members: (conversationId: string) =>
+    request<MemberView[]>(`/api/conversations/${conversationId}/members`),
+  addMember: (conversationId: string, userId: string) =>
+    request<void>(`/api/conversations/${conversationId}/members`, {
+      method: "POST",
+      body: JSON.stringify({ userId }),
+    }),
+  removeMember: (conversationId: string, userId: string) =>
+    request<void>(`/api/conversations/${conversationId}/members/${userId}`, {
+      method: "DELETE",
+    }),
+  uploadAttachment: async (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    const response = await fetch("/api/attachments", {
+      method: "POST",
+      credentials: "include",
+      body: form,
+    });
+    if (!response.ok) {
+      throw new Error(`${response.status} ${response.statusText}`);
+    }
+    return (await response.json()) as AttachmentDto;
+  },
   markRead: (conversationId: string, seq: number) =>
     request<{ lastReadSeq: number }>(`/api/conversations/${conversationId}/read`, {
       method: "POST",

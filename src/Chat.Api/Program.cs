@@ -33,6 +33,17 @@ builder.Services.AddDbContext<ChatDbContext>(options =>
 });
 
 builder.Services.AddScoped<ChatService>();
+builder.Services.AddScoped<AttachmentService>();
+builder.Services.AddSingleton(new AttachmentOptions
+{
+    // PhysicalFileResult requires an absolute path, and the process working
+    // directory differs between `dotnet run` and the container.
+    Path = Path.GetFullPath(builder.Configuration["Storage:Path"] ?? "uploads"),
+});
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
+{
+    options.MultipartBodyLengthLimit = AttachmentService.MaxBytes;
+});
 builder.Services.AddSingleton<MessageRateLimiter>();
 builder.Services.AddSingleton<IPresenceStore, InMemoryPresenceStore>();
 builder.Services.AddSingleton<IChatNotifier, SignalRChatNotifier>();
@@ -101,6 +112,8 @@ app.MapAuthEndpoints();
 app.MapConversationEndpoints();
 app.MapUserEndpoints();
 app.MapFriendEndpoints();
+app.MapGroupEndpoints();
+app.MapAttachmentEndpoints();
 app.MapHub<ChatHub>("/hubs/chat");
 
 // In production the React build is copied into wwwroot by the Dockerfile, so a

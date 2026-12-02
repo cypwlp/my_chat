@@ -11,4 +11,11 @@ public sealed class SignalRChatNotifier(IHubContext<ChatHub> hubs) : IChatNotifi
         FriendRequestNotification notification,
         CancellationToken cancellationToken) =>
         hubs.Clients.User(userId.ToString()).SendAsync("friendRequest", notification, cancellationToken);
+
+    public Task ConversationChangedAsync(
+        Guid userId,
+        Guid conversationId,
+        CancellationToken cancellationToken) =>
+        hubs.Clients.User(userId.ToString())
+            .SendAsync("conversationUpdated", new { conversationId }, cancellationToken);
 }

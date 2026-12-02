@@ -9,6 +9,7 @@ interface Handlers {
   onState: (state: HubState) => void;
   onReconnected: () => void;
   onFriendRequest: () => void;
+  onConversationUpdated: () => void;
   onPresence: (userId: string, online: boolean) => void;
 }
 
@@ -22,6 +23,7 @@ export function connectHub(handlers: Handlers): HubConnection {
   connection.on("message", handlers.onMessage);
   connection.on("read", handlers.onRead);
   connection.on("friendRequest", handlers.onFriendRequest);
+  connection.on("conversationUpdated", handlers.onConversationUpdated);
   connection.on("presence", (payload: { userId: string; online: boolean }) =>
     handlers.onPresence(payload.userId, payload.online),
   );

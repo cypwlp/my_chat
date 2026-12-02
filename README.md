@@ -22,9 +22,11 @@
 | 訊息限流 | ✅ 每使用者 20 則／10 秒（Hub 拋 `HubException`） |
 | 線上狀態 | ✅ 記憶體 presence + `presence` 事件（多連線計數） |
 | 網頁前端 | ✅ 登入／註冊、對話列表與未讀、氣泡式訊息、即時推送、重連補拉、好友邀請卡片、線上人數 |
-| PostgreSQL + migrations | ✅ 實測 `smoke 7/7`：seq、推送、冪等、`sinceSeq` 補拉、非成員 404 |
+| PostgreSQL + migrations | ✅ 實測 `smoke 13/13`：seq、推送、冪等、`sinceSeq` 補拉、非成員 404、群組、附件 |
+| 群組對話 | ✅ 建立（owner 指派成員）／加入／移除／成員清單；只有 owner/admin 能改 |
+| 附件 | ✅ `POST /api/attachments`（25 MB 上限、magic-byte 判斷 MIME）、`GET /api/attachments/{id}` |
 
-尚未實作：附件上傳、群組管理、Postgres migrations、Redis（presence 與 backplane）、Web Push。
+尚未實作：Redis（presence 與 backplane）、Web Push、附件配額與清理孤兒檔案。
 
 ## 開發
 
@@ -58,13 +60,23 @@ SignalR client 驗證推送、以 `sinceSeq` 補拉、重送冪等與非成員 4
 | POST | `/api/conversations/direct` | `{ otherUserId }` |
 | GET | `/api/conversations/{id}/messages?sinceSeq=&limit=` | 分頁／補拉 |
 | POST | `/api/conversations/{id}/read` | `{ seq }` |
+| POST | `/api/conversations/group` | `{ title, memberIds }` |
+| GET | `/api/conversations/{id}/members` | 成員清單（owner/admin/member） |
+| POST | `/api/conversations/{id}/members` | `{ userId }`（owner/admin） |
+| DELETE | `/api/conversations/{id}/members/{userId}` | 移除成員（owner 不可被移除） |
+| POST | `/api/attachments` | multipart `file`；MIME 由 magic bytes 決定 |
+| GET | `/api/attachments/{id}` | 下載（需登入） |
 | POST | `/api/friends/requests` | `{ handle }` |
 | GET | `/api/friends/requests` | 待處理邀請 |
 | POST | `/api/friends/requests/{id}/accept`、`/reject` | 回覆邀請 |
 
 Hub：`/hubs/chat`
-- client → server：`SendMessage(conversationId, clientMsgId, body)`、`SetRead(conversationId, seq)`
-- server → client：`message`、`read`、`presence`、`friendRequest`
+- client → server：`SendMessage(conversationId, clientMsgId, body)`、
+  `SendAttachment(conversationId, clientMsgId, attachmentId, caption)`、`SetRead(conversationId, seq)`
+- server → client：`message`、`read`、`presence`、`friendRequest`、`conversationUpdated`
+
+訊息投遞是**每次送出時依 membership 計算**（`Clients.Users`），不是 SignalR group，
+所以被移除的成員會立刻收不到訊息。
 
 ## 部署
 
@@ -79,6 +91,8 @@ Caddy 只監聽 `:80`，換成網域後會自動處理 TLS 與 WebSocket upgrade
 
 ## 已知限制
 
+- **附件存在本機磁碟**（`Storage:Path`，預設 `./uploads`），沒有物件儲存、配額或孤兒清理；
+  多人部署前應換成 S3/MinIO 並加上每位使用者的容量上限。
 - **presence 與限流都在記憶體**：重啟歸零、多實例不共用。`IPresenceStore` 已是介面，
   換 Redis 只需改註冊；限流同理。
 - **migrations 只針對 Postgres**：`src/Chat.Infrastructure/Migrations` 是以 Npgsql 產生的；

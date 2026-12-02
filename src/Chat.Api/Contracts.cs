@@ -29,7 +29,9 @@ public sealed record MessageDto(
     long Seq,
     Guid SenderId,
     string? Body,
-    DateTimeOffset CreatedAt)
+    DateTimeOffset CreatedAt,
+    string Kind,
+    Guid? AttachmentId)
 {
     public static MessageDto From(Message message) => new(
         message.Id,
@@ -37,7 +39,24 @@ public sealed record MessageDto(
         message.Seq,
         message.SenderId,
         message.Body,
-        message.CreatedAt);
+        message.CreatedAt,
+        message.Kind switch
+        {
+            MessageKind.Image => "image",
+            MessageKind.File => "file",
+            MessageKind.System => "system",
+            _ => "text",
+        },
+        message.AttachmentId);
+}
+
+public sealed record AttachmentDto(Guid Id, string FileName, string Mime, long Bytes)
+{
+    public static AttachmentDto From(Attachment attachment) => new(
+        attachment.Id,
+        attachment.FileName,
+        attachment.Mime,
+        attachment.Bytes);
 }
 
 public sealed record ConversationDto(

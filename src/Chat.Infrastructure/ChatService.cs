@@ -175,6 +175,82 @@ public sealed class ChatService(ChatDbContext db)
             }
         }
 
+        return await AppendCoreAsync(
+            conversationId,
+            senderId,
+            clientId,
+            text,
+            MessageKind.Text,
+            null,
+            cancellationToken);
+    }
+
+    public async Task<Message> AppendAttachmentMessageAsync(
+        Guid conversationId,
+        Guid senderId,
+        string? clientMsgId,
+        Guid attachmentId,
+        string? caption,
+        CancellationToken cancellationToken)
+    {
+        if (!await IsMemberAsync(conversationId, senderId, cancellationToken))
+        {
+            throw new NotAMemberException(conversationId, senderId);
+        }
+
+        var attachment = await db.Attachments.FirstOrDefaultAsync(
+            candidate => candidate.Id == attachmentId,
+            cancellationToken) ?? throw new ValidationException("attachment not found");
+
+        if (attachment.OwnerId != senderId)
+        {
+            throw new ValidationException("attachment belongs to another user");
+        }
+
+        var kind = attachment.Mime.StartsWith("image/", StringComparison.Ordinal)
+            ? MessageKind.Image
+            : MessageKind.File;
+
+        var text = string.IsNullOrWhiteSpace(caption) ? attachment.FileName : caption.Trim();
+        if (text.Length > MaxMessageLength)
+        {
+            throw new ValidationException($"caption must be at most {MaxMessageLength} characters");
+        }
+
+        var clientId = string.IsNullOrWhiteSpace(clientMsgId) ? null : clientMsgId.Trim();
+        return await AppendCoreAsync(
+            conversationId,
+            senderId,
+            clientId,
+            text,
+            kind,
+            attachmentId,
+            cancellationToken);
+    }
+
+    private async Task<Message> AppendCoreAsync(
+        Guid conversationId,
+        Guid senderId,
+        string? clientId,
+        string text,
+        MessageKind kind,
+        Guid? attachmentId,
+        CancellationToken cancellationToken)
+    {
+        if (clientId is not null)
+        {
+            var duplicate = await db.Messages.FirstOrDefaultAsync(
+                message => message.ConversationId == conversationId
+                           && message.SenderId == senderId
+                           && message.ClientMsgId == clientId,
+                cancellationToken);
+
+            if (duplicate is not null)
+            {
+                return duplicate;
+            }
+        }
+
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         // UPDATE locks the row on Postgres and serialises writers on SQLite, so
@@ -186,7 +262,9 @@ public sealed class ChatService(ChatDbContext db)
             Seq = seq,
             SenderId = senderId,
             ClientMsgId = clientId,
+            Kind = kind,
             Body = text,
+            AttachmentId = attachmentId,
         };
         db.Messages.Add(message);
 
@@ -404,6 +482,157 @@ public sealed class ChatService(ChatDbContext db)
         }
 
         return request;
+    }
+
+
+    public async Task<IReadOnlyList<Guid>> MemberIdsAsync(
+        Guid conversationId,
+        CancellationToken cancellationToken) =>
+        await db.ConversationMembers
+            .Where(member => member.ConversationId == conversationId)
+            .Select(member => member.UserId)
+            .ToListAsync(cancellationToken);
+
+    public async Task<Conversation> CreateGroupAsync(
+        Guid ownerId,
+        string title,
+        IEnumerable<Guid> memberIds,
+        CancellationToken cancellationToken)
+    {
+        var name = (title ?? string.Empty).Trim();
+        if (name.Length == 0)
+        {
+            throw new ValidationException("group title is required");
+        }
+
+        if (name.Length > 120)
+        {
+            throw new ValidationException("group title must be at most 120 characters");
+        }
+
+        var others = memberIds.Distinct().Where(id => id != ownerId).ToList();
+        if (others.Count > 0)
+        {
+            var found = await db.Users.CountAsync(user => others.Contains(user.Id), cancellationToken);
+            if (found != others.Count)
+            {
+                throw new ValidationException("one or more members do not exist");
+            }
+        }
+
+        var conversation = new Conversation
+        {
+            Kind = ConversationKind.Group,
+            Title = name,
+            CreatedBy = ownerId,
+        };
+        conversation.Members.Add(new ConversationMember
+        {
+            ConversationId = conversation.Id,
+            UserId = ownerId,
+            Role = MemberRole.Owner,
+        });
+        foreach (var userId in others)
+        {
+            conversation.Members.Add(new ConversationMember
+            {
+                ConversationId = conversation.Id,
+                UserId = userId,
+            });
+        }
+
+        db.Conversations.Add(conversation);
+        await db.SaveChangesAsync(cancellationToken);
+        return conversation;
+    }
+
+    public async Task<IReadOnlyList<MemberView>> ListMembersAsync(
+        Guid conversationId,
+        Guid actorId,
+        CancellationToken cancellationToken)
+    {
+        if (!await IsMemberAsync(conversationId, actorId, cancellationToken))
+        {
+            throw new NotAMemberException(conversationId, actorId);
+        }
+
+        return await (from member in db.ConversationMembers
+                      join user in db.Users on member.UserId equals user.Id
+                      where member.ConversationId == conversationId
+                      orderby member.Role descending, user.Handle
+                      select new MemberView(
+                          member.UserId,
+                          user.Handle,
+                          user.DisplayName,
+                          member.Role == MemberRole.Owner
+                              ? "owner"
+                              : member.Role == MemberRole.Admin ? "admin" : "member",
+                          member.JoinedAt))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task AddMemberAsync(
+        Guid conversationId,
+        Guid actorId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        await RequireManagerAsync(conversationId, actorId, cancellationToken);
+
+        if (await db.Users.CountAsync(user => user.Id == userId, cancellationToken) == 0)
+        {
+            throw new ValidationException("user not found");
+        }
+
+        if (await db.ConversationMembers.AnyAsync(
+                member => member.ConversationId == conversationId && member.UserId == userId,
+                cancellationToken))
+        {
+            throw new ValidationException("already a member");
+        }
+
+        db.ConversationMembers.Add(new ConversationMember
+        {
+            ConversationId = conversationId,
+            UserId = userId,
+        });
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task RemoveMemberAsync(
+        Guid conversationId,
+        Guid actorId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        await RequireManagerAsync(conversationId, actorId, cancellationToken);
+
+        var target = await db.ConversationMembers.FirstOrDefaultAsync(
+            member => member.ConversationId == conversationId && member.UserId == userId,
+            cancellationToken) ?? throw new ValidationException("not a member");
+
+        if (target.Role == MemberRole.Owner)
+        {
+            throw new ValidationException("the owner cannot be removed");
+        }
+
+        db.ConversationMembers.Remove(target);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task RequireManagerAsync(
+        Guid conversationId,
+        Guid actorId,
+        CancellationToken cancellationToken)
+    {
+        var member = await db.ConversationMembers.FirstOrDefaultAsync(
+            candidate => candidate.ConversationId == conversationId && candidate.UserId == actorId,
+            cancellationToken) ?? throw new NotAMemberException(conversationId, actorId);
+
+        if (member.Role == MemberRole.Member)
+        {
+            throw new ValidationException("only owners and admins can change members");
+        }
     }
 
     public async Task TouchPresenceAsync(Guid userId, CancellationToken cancellationToken)

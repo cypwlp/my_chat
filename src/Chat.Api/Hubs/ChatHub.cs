@@ -17,12 +17,6 @@ public sealed class ChatHub(
     {
         var userId = Context.UserId();
 
-        // Membership, not the client, decides which groups this connection sees.
-        foreach (var conversationId in await chat.ConversationIdsAsync(userId, Context.ConnectionAborted))
-        {
-            await Groups.AddToGroupAsync(Context.ConnectionId, Group(conversationId));
-        }
-
         if (presence.Connect(userId, Context.ConnectionId))
         {
             await Clients.All.SendAsync("presence", new { userId, online = true });
@@ -59,7 +53,39 @@ public sealed class ChatHub(
             Context.ConnectionAborted);
 
         var dto = MessageDto.From(message);
-        await Clients.Group(Group(conversationId)).SendAsync("message", dto);
+
+        // Delivery is computed from membership on every send instead of SignalR
+        // groups, so removing a member takes effect immediately.
+        var recipients = await chat.MemberIdsAsync(conversationId, Context.ConnectionAborted);
+        await Clients.Users(recipients.Select(id => id.ToString()).ToArray())
+            .SendAsync("message", dto);
+        return dto;
+    }
+
+    public async Task<MessageDto> SendAttachment(
+        Guid conversationId,
+        string clientMsgId,
+        Guid attachmentId,
+        string? caption)
+    {
+        var senderId = Context.UserId();
+        if (!limiter.TryAcquire(senderId))
+        {
+            throw new HubException("rate limited: at most 20 messages per 10 seconds");
+        }
+
+        var message = await chat.AppendAttachmentMessageAsync(
+            conversationId,
+            senderId,
+            clientMsgId,
+            attachmentId,
+            caption,
+            Context.ConnectionAborted);
+
+        var dto = MessageDto.From(message);
+        var recipients = await chat.MemberIdsAsync(conversationId, Context.ConnectionAborted);
+        await Clients.Users(recipients.Select(id => id.ToString()).ToArray())
+            .SendAsync("message", dto);
         return dto;
     }
 
@@ -67,11 +93,11 @@ public sealed class ChatHub(
     {
         var userId = Context.UserId();
         var lastRead = await chat.MarkReadAsync(conversationId, userId, seq, Context.ConnectionAborted);
-        await Clients.Group(Group(conversationId)).SendAsync("read", new { conversationId, userId, seq = lastRead });
+        var recipients = await chat.MemberIdsAsync(conversationId, Context.ConnectionAborted);
+        await Clients.Users(recipients.Select(id => id.ToString()).ToArray())
+            .SendAsync("read", new { conversationId, userId, seq = lastRead });
         return lastRead;
     }
-
-    public static string Group(Guid conversationId) => $"conv:{conversationId}";
 }
 
 public sealed class SubjectUserIdProvider : IUserIdProvider
