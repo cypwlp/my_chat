@@ -43,6 +43,44 @@ const en = {
   reconnecting: "reconnecting",
   disconnected: "disconnected",
   online: "{count} online",
+
+  // navigation
+  navChats: "Chats",
+  navSquare: "Square",
+  navMoments: "Moments",
+  navFriends: "Friends",
+  navMe: "Me",
+
+  // posts
+  squareHint: "Public posts from everyone",
+  momentsHint: "You and your friends",
+  composerPlaceholder: "Share something…",
+  publish: "Publish",
+  visibilityPublic: "Public",
+  visibilityFriends: "Friends",
+  noPosts: "Nothing here yet.",
+  delete: "Delete",
+  confirmDeletePost: "Delete this post?",
+  like: "Like",
+
+  // friends
+  friendsHint: "People you can chat with",
+  noFriends: "No friends yet. Send a request from the handle box.",
+  chatWith: "Chat",
+  offline: "offline",
+
+  // profile
+  editProfile: "Edit profile",
+  displayNameLabel: "Display name",
+  bioLabel: "Bio",
+  bioPlaceholder: "A short line about you",
+  save: "Save",
+  saved: "Saved",
+  statsFriends: "Friends",
+  statsPosts: "Posts",
+  statsConversations: "Chats",
+  joined: "Joined {date}",
+  myPosts: "My posts",
 };
 
 const zhTW: typeof en = {
@@ -90,6 +128,40 @@ const zhTW: typeof en = {
   reconnecting: "重新連線中",
   disconnected: "已斷線",
   online: "{count} 人在線",
+
+  navChats: "對話",
+  navSquare: "廣場",
+  navMoments: "動態",
+  navFriends: "好友",
+  navMe: "我",
+
+  squareHint: "所有人公開的貼文",
+  momentsHint: "你和好友的貼文",
+  composerPlaceholder: "分享點什麼…",
+  publish: "發佈",
+  visibilityPublic: "公開",
+  visibilityFriends: "好友",
+  noPosts: "這裡還空空的。",
+  delete: "刪除",
+  confirmDeletePost: "要刪除這則貼文嗎？",
+  like: "讚",
+
+  friendsHint: "可以聊天的人",
+  noFriends: "尚無好友。用上面的帳號欄送邀請。",
+  chatWith: "聊天",
+  offline: "離線",
+
+  editProfile: "編輯個人資料",
+  displayNameLabel: "顯示名稱",
+  bioLabel: "簡介",
+  bioPlaceholder: "一句話介紹自己",
+  save: "儲存",
+  saved: "已儲存",
+  statsFriends: "好友",
+  statsPosts: "貼文",
+  statsConversations: "對話",
+  joined: "加入於 {date}",
+  myPosts: "我的貼文",
 };
 
 const zhCN: typeof en = {
@@ -137,6 +209,40 @@ const zhCN: typeof en = {
   reconnecting: "重新连接中",
   disconnected: "已断开",
   online: "{count} 人在线",
+
+  navChats: "对话",
+  navSquare: "广场",
+  navMoments: "动态",
+  navFriends: "好友",
+  navMe: "我",
+
+  squareHint: "所有人公开的帖子",
+  momentsHint: "你和好友的帖子",
+  composerPlaceholder: "分享点什么…",
+  publish: "发布",
+  visibilityPublic: "公开",
+  visibilityFriends: "好友",
+  noPosts: "这里还空空的。",
+  delete: "删除",
+  confirmDeletePost: "要删除这条帖子吗？",
+  like: "赞",
+
+  friendsHint: "可以聊天的人",
+  noFriends: "还没有好友。用上面的账号栏发送请求。",
+  chatWith: "聊天",
+  offline: "离线",
+
+  editProfile: "编辑个人资料",
+  displayNameLabel: "显示名称",
+  bioLabel: "简介",
+  bioPlaceholder: "一句话介绍自己",
+  save: "保存",
+  saved: "已保存",
+  statsFriends: "好友",
+  statsPosts: "帖子",
+  statsConversations: "对话",
+  joined: "加入于 {date}",
+  myPosts: "我的帖子",
 };
 
 export type Lang = "zh-TW" | "zh-CN" | "en";

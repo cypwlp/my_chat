@@ -1,32 +1,28 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { HubConnection } from "@microsoft/signalr";
 import { api } from "./api";
 import { connectHub, type HubState } from "./signalr";
-import { IconChat, IconPaperclip, IconSend, IconSettings } from "./Icons";
+import {
+  IconChat,
+  IconGlobe,
+  IconPaperclip,
+  IconSend,
+  IconSettings,
+  IconSpark,
+  IconUser,
+  IconUsers,
+} from "./Icons";
+import { Avatar } from "./components/Avatar";
+import { SquareView } from "./views/SquareView";
+import { MomentsView } from "./views/MomentsView";
+import { FriendsView } from "./views/FriendsView";
+import { ProfileView } from "./views/ProfileView";
 import { LANGUAGES, detectLang, translator, type Lang, type Translate } from "./i18n";
 import type { ConversationDto, FriendRequestView, MessageDto, UserDto } from "./types";
 
 type AuthMode = "login" | "register";
 type Theme = "system" | "light" | "dark";
-
-function hueOf(value: string): number {
-  return [...value].reduce((acc, character) => (acc * 31 + character.charCodeAt(0)) % 360, 7);
-}
-
-function Avatar({ id, label, small }: { id: string; label: string; small?: boolean }) {
-  const hue = hueOf(id);
-  const initials = label.replace(/^@/, "").slice(0, 2).toUpperCase() || "?";
-  return (
-    <span
-      className={`avatar ${small ? "sm" : ""}`}
-      style={{
-        background: `linear-gradient(145deg, hsl(${hue} 62% 54%), hsl(${(hue + 40) % 360} 62% 42%))`,
-      }}
-    >
-      {initials}
-    </span>
-  );
-}
+type View = "chats" | "square" | "moments" | "friends" | "me";
 
 function dayLabel(iso: string, t: Translate): string {
   const date = new Date(iso);
@@ -44,6 +40,7 @@ export default function App() {
   );
   const [lang, setLang] = useState<Lang>(() => detectLang());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [view, setView] = useState<View>("chats");
   const t = useMemo(() => translator(lang), [lang]);
   const tRef = useRef<Translate>(t);
   tRef.current = t;
@@ -147,6 +144,17 @@ export default function App() {
         .markRead(conversationId, last.seq)
         .then(() => refreshConversations())
         .catch(() => {});
+    }
+  }
+
+  async function chatWith(userId: string) {
+    try {
+      const conversation = await api.createDirect(userId);
+      await refreshConversations();
+      await openConversation(conversation.id);
+      setView("chats");
+    } catch (caught) {
+      setError(String(caught));
     }
   }
 
@@ -498,8 +506,35 @@ export default function App() {
 
   let lastDay = "";
 
+  const navItems: Array<{ id: View; label: string; icon: ReactElement }> = [
+    { id: "chats", label: t("navChats"), icon: <IconChat /> },
+    { id: "square", label: t("navSquare"), icon: <IconGlobe /> },
+    { id: "moments", label: t("navMoments"), icon: <IconSpark /> },
+    { id: "friends", label: t("navFriends"), icon: <IconUsers /> },
+    { id: "me", label: t("navMe"), icon: <IconUser /> },
+  ];
+
   return (
-    <div className="shell">
+    <div className={`shell ${view === "chats" ? "with-sidebar" : ""}`}>
+      <nav className="rail">
+        <div className="rail-mark">C</div>
+        {navItems.map((item) => (
+          <button
+            key={item.id}
+            className={view === item.id ? "active" : ""}
+            title={item.label}
+            onClick={() => setView(item.id)}
+          >
+            {item.icon}
+          </button>
+        ))}
+        <div className="rail-spacer" />
+        <button title={t("settings")} onClick={() => setSettingsOpen(true)}>
+          <IconSettings width={16} height={16} />
+        </button>
+      </nav>
+
+      {view === "chats" ? (
       <aside className="sidebar">
         <div className="me">
           <Avatar id={user.id} label={user.displayName} />
@@ -507,13 +542,6 @@ export default function App() {
             <strong>{user.displayName}</strong>
             <span className="handle">@{user.handle}</span>
           </div>
-          <button
-            className="ghost icon-btn"
-            onClick={() => setSettingsOpen(true)}
-            title={t("settings")}
-          >
-            <IconSettings width={15} height={15} />
-          </button>
           <button className="ghost" onClick={() => void logout()}>
             {t("signOut")}
           </button>
@@ -611,7 +639,26 @@ export default function App() {
           )}
         </div>
       </aside>
+      ) : null}
 
+      {view !== "chats" ? (
+        view === "square" ? (
+          <SquareView t={t} currentUserId={user.id} onError={setError} />
+        ) : view === "moments" ? (
+          <MomentsView t={t} currentUserId={user.id} onError={setError} />
+        ) : view === "friends" ? (
+          <FriendsView t={t} onChat={(id) => void chatWith(id)} onError={setError} />
+        ) : (
+          <ProfileView
+            t={t}
+            user={user}
+            onError={setError}
+            onProfileSaved={(name) => setUser({ ...user, displayName: name })}
+          />
+        )
+      ) : null}
+
+      {view === "chats" ? (
       <main className="chat">
         <header>
           <Avatar id={active?.id ?? "none"} label={activeTitle} />
@@ -713,6 +760,7 @@ export default function App() {
           </button>
         </footer>
       </main>
+      ) : null}
 
       {settingsModal}
     </div>

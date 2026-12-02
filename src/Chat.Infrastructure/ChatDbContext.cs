@@ -12,6 +12,8 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : DbC
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<FriendRequest> FriendRequests => Set<FriendRequest>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
+    public DbSet<Post> Posts => Set<Post>();
+    public DbSet<PostLike> PostLikes => Set<PostLike>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
     {
@@ -37,6 +39,7 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : DbC
             entity.Property(user => user.DisplayName).HasMaxLength(128).IsRequired();
             entity.Property(user => user.AvatarUrl).HasMaxLength(512);
             entity.Property(user => user.PasswordHash).HasMaxLength(256);
+            entity.Property(user => user.Bio).HasMaxLength(280);
             entity.HasIndex(user => user.Handle).IsUnique();
         });
 
@@ -92,6 +95,29 @@ public sealed class ChatDbContext(DbContextOptions<ChatDbContext> options) : DbC
             entity.Property(attachment => attachment.Sha256).HasMaxLength(64).IsRequired();
             entity.Property(attachment => attachment.StorageKey).HasMaxLength(256).IsRequired();
             entity.HasIndex(attachment => attachment.OwnerId);
+        });
+
+        model.Entity<Post>(entity =>
+        {
+            entity.ToTable("posts");
+            entity.HasKey(post => post.Id);
+            entity.Property(post => post.Body).HasMaxLength(2000).IsRequired();
+            entity.HasIndex(post => new { post.Visibility, post.CreatedAt });
+            entity.HasIndex(post => new { post.AuthorId, post.CreatedAt });
+            entity.HasOne(post => post.Author)
+                .WithMany()
+                .HasForeignKey(post => post.AuthorId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<PostLike>(entity =>
+        {
+            entity.ToTable("post_likes");
+            entity.HasKey(like => new { like.PostId, like.UserId });
+            entity.HasOne<Post>()
+                .WithMany(post => post.Likes)
+                .HasForeignKey(like => like.PostId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         model.Entity<FriendRequest>(entity =>

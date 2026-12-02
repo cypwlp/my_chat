@@ -34,6 +34,7 @@ builder.Services.AddDbContext<ChatDbContext>(options =>
 });
 
 builder.Services.AddScoped<ChatService>();
+builder.Services.AddScoped<SocialService>();
 builder.Services.AddScoped<AttachmentService>();
 builder.Services.AddSingleton(new AttachmentOptions
 {
@@ -142,6 +143,7 @@ app.MapConversationEndpoints();
 app.MapUserEndpoints();
 app.MapFriendEndpoints();
 app.MapGroupEndpoints();
+app.MapSocialEndpoints();
 app.MapAttachmentEndpoints();
 app.MapHub<ChatHub>("/hubs/chat");
 

@@ -669,3 +669,415 @@ textarea:focus {
   gap: 8px;
   margin-top: 4px;
 }
+
+/* ---------- navigation rail ---------- */
+
+.shell {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+
+.shell.with-sidebar {
+  grid-template-columns: 64px 292px minmax(0, 1fr);
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 8px;
+  border-right: 1px solid var(--border);
+  background: var(--sidebar-bg);
+}
+
+.rail-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, var(--accent), #8b5cf6);
+  color: #fff;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.rail button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  border-radius: 10px;
+}
+
+.rail button:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.rail button.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.rail-spacer {
+  flex: 1;
+}
+
+/* ---------- pages ---------- */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bar-bg);
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+
+.page-header p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.page-header .count {
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.page-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 22px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---------- composer ---------- */
+
+.composer {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.composer textarea {
+  border: 0;
+  background: transparent;
+  resize: vertical;
+  min-height: 46px;
+  padding: 6px 8px;
+  box-shadow: none;
+}
+
+.composer textarea:focus {
+  box-shadow: none;
+}
+
+.composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.seg.small {
+  padding: 3px;
+  border-radius: 8px;
+  width: auto;
+}
+
+.seg.small button {
+  height: 26px;
+  font-size: 11.5px;
+  padding: 0 10px;
+  flex: 0 0 auto;
+}
+
+/* ---------- posts ---------- */
+
+.post-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.post {
+  display: flex;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.post.compact {
+  padding: 10px 12px;
+}
+
+.post-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.post header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.post header strong {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.post header .sep {
+  color: var(--border-strong);
+}
+
+.post .tag {
+  margin-left: auto;
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.post-body {
+  margin: 8px 0 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13.5px;
+}
+
+.post-image {
+  max-width: 360px;
+  max-height: 320px;
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+
+.post footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.like {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: transparent;
+}
+
+.like.on {
+  color: #f43f5e;
+  border-color: rgba(244, 63, 94, 0.4);
+  background: rgba(244, 63, 94, 0.1);
+}
+
+.like svg {
+  fill: currentColor;
+}
+
+button.small {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 11.5px;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+/* ---------- friends ---------- */
+
+.friend-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.friend-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.friend-list .who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.friend-list .who strong {
+  font-size: 13px;
+}
+
+.friend-list .who .handle {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.friend-list .status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.friend-list .status.online {
+  color: var(--good);
+}
+
+.friend-list button {
+  height: 30px;
+}
+
+/* ---------- profile ---------- */
+
+.profile-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.profile-card .avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  font-size: 18px;
+}
+
+.profile-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile-main strong {
+  font-size: 16px;
+}
+
+.profile-main .handle {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.profile-main .bio {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+}
+
+.profile-main .joined {
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+.profile-stats {
+  display: flex;
+  gap: 18px;
+}
+
+.profile-stats div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.profile-stats strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-stats span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.edit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.edit-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.edit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.saved {
+  color: var(--good);
+  font-size: 12px;
+}
+
+.section-title {
+  margin: 6px 0 0;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}

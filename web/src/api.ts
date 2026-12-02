@@ -2,8 +2,11 @@ import type {
   AttachmentDto,
   ConversationDto,
   FriendRequestView,
+  FriendView,
   MemberView,
   MessageDto,
+  PostView,
+  ProfileView,
   UserDto,
 } from "./types";
 
@@ -90,6 +93,27 @@ export const api = {
     }
     return (await response.json()) as AttachmentDto;
   },
+  friends: () => request<FriendView[]>("/api/friends"),
+  square: () => request<PostView[]>("/api/posts/square?limit=40"),
+  feed: () => request<PostView[]>("/api/posts/feed?limit=40"),
+  userPosts: (handle: string) =>
+    request<PostView[]>(`/api/posts/user/${encodeURIComponent(handle)}?limit=40`),
+  createPost: (body: string, visibility: "public" | "friends", attachmentId?: string) =>
+    request<PostView>("/api/posts", {
+      method: "POST",
+      body: JSON.stringify({ body, visibility, attachmentId: attachmentId ?? null }),
+    }),
+  setLike: (postId: string, liked: boolean) =>
+    request<void>(`/api/posts/${postId}/like`, { method: liked ? "POST" : "DELETE" }),
+  deletePost: (postId: string) =>
+    request<void>(`/api/posts/${postId}`, { method: "DELETE" }),
+  profile: (handle: string) =>
+    request<ProfileView>(`/api/users/${encodeURIComponent(handle)}/profile`),
+  updateProfile: (displayName: string, bio: string) =>
+    request<{ id: string; handle: string; displayName: string; bio: string | null }>("/api/me", {
+      method: "PATCH",
+      body: JSON.stringify({ displayName, bio }),
+    }),
   markRead: (conversationId: string, seq: number) =>
     request<{ lastReadSeq: number }>(`/api/conversations/${conversationId}/read`, {
       method: "POST",

@@ -50,6 +50,25 @@ const hub = (cookie) =>
 
 const demo = await ensureUser("demo", "Demo user");
 const bob = await ensureUser("bob", "Bob");
+const carol = await ensureUser("carol", "Carol");
+
+// Friends: demo → bob (accepted), demo → carol (accepted)
+for (const [from, to] of [
+  [demo, "bob"],
+  [demo, "carol"],
+]) {
+  const request = await call("/api/friends/requests", {
+    method: "POST",
+    cookie: from.cookie,
+    body: { handle: to },
+  });
+  if (request.status === 200 && request.json?.state === "pending") {
+    await call(`/api/friends/requests/${request.json.id}/accept`, {
+      method: "POST",
+      cookie: to === "bob" ? bob.cookie : carol.cookie,
+    });
+  }
+}
 
 const conversations = await call("/api/conversations", { cookie: demo.cookie });
 let group = conversations.json.find((item) => item.kind === "group" && item.title === "Design team");
@@ -79,8 +98,33 @@ if (existing.json.length === 0) {
   await bobHub.invoke("SendMessage", group.id, crypto.randomUUID(), "試試看斷線重連：訊息會用 sinceSeq 補回來。");
 }
 
+// Posts: public ones for the square, one friends-only for the moments feed.
+const square = await call("/api/posts/square?limit=10", { cookie: demo.cookie });
+if (square.json.length === 0) {
+  await call("/api/posts", {
+    method: "POST",
+    cookie: demo.cookie,
+    body: { body: "第一個公開貼文：my_disk 掃完了 180k 個檔案。", visibility: "public" },
+  });
+  await call("/api/posts", {
+    method: "POST",
+    cookie: bob.cookie,
+    body: { body: "廣場測試：有人也在用 Rust 寫桌面工具嗎？", visibility: "public" },
+  });
+  await call("/api/posts", {
+    method: "POST",
+    cookie: carol.cookie,
+    body: { body: "Carol 的公開貼文，只有好友才看得到我的動態。", visibility: "public" },
+  });
+  await call("/api/posts", {
+    method: "POST",
+    cookie: bob.cookie,
+    body: { body: "好友限定：今晚要一起把 CI 修綠。", visibility: "friends" },
+  });
+}
+
 await demoHub.stop();
 await bobHub.stop();
 
-console.log(`seeded: group "${group.title}" (${group.id})`);
+console.log(`seeded: group "${group.title}" (${group.id}) + friends + posts`);
 console.log(`sign in with  demo / ${PASSWORD}`);

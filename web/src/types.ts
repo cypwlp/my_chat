@@ -50,3 +50,35 @@ export interface FriendRequestView {
   fromDisplayName: string;
   createdAt: string;
 }
+
+export interface PostView {
+  id: string;
+  authorId: string;
+  authorHandle: string;
+  authorDisplayName: string;
+  body: string;
+  visibility: "public" | "friends";
+  attachmentId: string | null;
+  createdAt: string;
+  likeCount: number;
+  likedByMe: boolean;
+}
+
+export interface FriendView {
+  userId: string;
+  handle: string;
+  displayName: string;
+  friendsSince: string;
+  online: boolean;
+}
+
+export interface ProfileView {
+  userId: string;
+  handle: string;
+  displayName: string;
+  bio: string | null;
+  createdAt: string;
+  friends: number;
+  posts: number;
+  conversations: number;
+}

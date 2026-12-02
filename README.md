@@ -23,6 +23,10 @@
 | 線上狀態 | ✅ 記憶體 presence + `presence` 事件（多連線計數） |
 | 網頁前端 | ✅ 登入／註冊、對話列表與未讀、氣泡式訊息（頭像、日期分隔）、即時推送、重連補拉、好友邀請卡片、線上人數 |
 | 介面設定 | ✅ 主題（跟隨系統／淺色／深色）、語言（繁中／簡中／英文，自動偵測），存於 localStorage |
+| 廣場 | ✅ 所有人公開貼文：發佈、按讚、刪除自己的貼文 |
+| 動態 | ✅ 自己＋好友的貼文（好友限定的貼文只出現在這裡） |
+| 好友列表 | ✅ 已接受邀請的好友、線上狀態、一鍵開對話 |
+| 個人中心 | ✅ 頭像、簡介、加入日期、好友／貼文／對話統計、編輯資料、我的貼文 |
 | PostgreSQL + migrations | ✅ 實測 `smoke 13/13`：seq、推送、冪等、`sinceSeq` 補拉、非成員 404、群組、附件 |
 | 群組對話 | ✅ 建立（owner 指派成員）／加入／移除／成員清單；只有 owner/admin 能改 |
 | Redis（選用） | ✅ presence、限流與 SignalR backplane；未設定時退回單程序實作 |
@@ -67,6 +71,15 @@ SignalR client 驗證推送、以 `sinceSeq` 補拉、重送冪等與非成員 4
 | GET | `/api/conversations/{id}/members` | 成員清單（owner/admin/member） |
 | POST | `/api/conversations/{id}/members` | `{ userId }`（owner/admin） |
 | DELETE | `/api/conversations/{id}/members/{userId}` | 移除成員（owner 不可被移除） |
+| GET | `/api/friends` | 好友列表（含線上狀態） |
+| POST | `/api/posts` | `{ body, visibility: public\|friends, attachmentId? }` |
+| GET | `/api/posts/square` | 廣場（公開貼文） |
+| GET | `/api/posts/feed` | 動態（自己＋好友） |
+| GET | `/api/posts/user/{handle}` | 某人的貼文（依可見性過濾） |
+| POST/DELETE | `/api/posts/{id}/like` | 按讚／取消 |
+| DELETE | `/api/posts/{id}` | 刪除自己的貼文 |
+| GET | `/api/users/{handle}/profile` | 個人資料 + 統計 |
+| PATCH | `/api/me` | `{ displayName, bio }` |
 | POST | `/api/attachments` | multipart `file`；MIME 由 magic bytes 決定 |
 | GET | `/api/attachments/{id}` | 下載（需登入） |
 | POST | `/api/friends/requests` | `{ handle }` |
