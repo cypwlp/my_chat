@@ -4,7 +4,7 @@
 
 - 後端：ASP.NET Core 10 LTS + SignalR + EF Core
 - 前端：React 19 + TypeScript + Vite + `@microsoft/signalr`
-- 資料：SQLite（開發）／PostgreSQL（`Database__Provider=postgres`）
+- 資料：PostgreSQL 17（正式，含 EF migrations）／SQLite（開發與測試）
 - 認證：Cookie + PBKDF2-SHA256（210k 迭代）
 
 ## 目前完成
@@ -22,6 +22,7 @@
 | 訊息限流 | ✅ 每使用者 20 則／10 秒（Hub 拋 `HubException`） |
 | 線上狀態 | ✅ 記憶體 presence + `presence` 事件（多連線計數） |
 | 網頁前端 | ✅ 登入／註冊、對話列表與未讀、氣泡式訊息、即時推送、重連補拉、好友邀請卡片、線上人數 |
+| PostgreSQL + migrations | ✅ 實測 `smoke 7/7`：seq、推送、冪等、`sinceSeq` 補拉、非成員 404 |
 
 尚未實作：附件上傳、群組管理、Postgres migrations、Redis（presence 與 backplane）、Web Push。
 
@@ -80,7 +81,6 @@ Caddy 只監聽 `:80`，換成網域後會自動處理 TLS 與 WebSocket upgrade
 
 - **presence 與限流都在記憶體**：重啟歸零、多實例不共用。`IPresenceStore` 已是介面，
   換 Redis 只需改註冊；限流同理。
-- **Postgres 尚未進入 CI**：provider 切換與序號配置的 SQL 是刻意寫成可攜的，但測試仍只跑
-  SQLite（本機 Docker daemon 當時未啟動，無法實測）。上線前請用
-  `Database__Provider=postgres` 跑一次完整流程。
-- **沒有 migrations**：啟動時用 `EnsureCreated()`；正式環境應改為 `dotnet ef database update`。
+- **migrations 只針對 Postgres**：`src/Chat.Infrastructure/Migrations` 是以 Npgsql 產生的；
+  SQLite 仍用 `EnsureCreated()`。兩者都由同一份 model 定義，但只有 Postgres 有版本化遷移。
+- **presence／限流仍是單程序狀態**：見上一條。

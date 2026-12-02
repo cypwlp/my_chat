@@ -78,10 +78,18 @@ var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
 {
-    // Scaffold: create the schema directly. Replace with `dotnet ef database
-    // update` before this leaves a dev machine.
     var db = scope.ServiceProvider.GetRequiredService<ChatDbContext>();
-    db.Database.EnsureCreated();
+    if (db.Database.IsNpgsql())
+    {
+        // Migrations are generated for Postgres (see Migrations/). Applying them
+        // on startup keeps the single-container deployment self-contained.
+        db.Database.Migrate();
+    }
+    else
+    {
+        // SQLite is the dev/test provider; it uses a throwaway schema.
+        db.Database.EnsureCreated();
+    }
 }
 
 app.UseAuthentication();
