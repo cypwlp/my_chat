@@ -7,8 +7,11 @@ services:
       ASPNETCORE_URLS: http://+:8080
       Database__Provider: postgres
       ConnectionStrings__Chat: "Host=postgres;Port=5432;Database=chat;Username=chat;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"
+      ConnectionStrings__Redis: "redis:6379"
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     restart: unless-stopped
 
@@ -40,15 +43,22 @@ services:
       - caddy-config:/config
     restart: unless-stopped
 
-  # Presence and the hub backplane are still in-process. Enable Redis and swap
-  # IPresenceStore for a Redis-backed implementation when running more than one
-  # API instance (DESIGN.md §5.5).
-  #
-  # redis:
-  #   image: redis:7-alpine
-  #   command: ["redis-server", "--appendonly", "yes"]
+  # Presence, hub delivery and message rate limits go through Redis, so several
+  # API replicas behave as one (DESIGN.md §5.5).
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
 
 volumes:
   pg-data:
+  redis-data:
   caddy-data:
   caddy-config:

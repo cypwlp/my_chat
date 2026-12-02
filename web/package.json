@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "smoke": "node scripts/smoke.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "smoke:multi": "node scripts/multi-instance.mjs"
   },
   "dependencies": {
     "@microsoft/signalr": "^10.0.0",

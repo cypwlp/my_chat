@@ -10,7 +10,7 @@ namespace Chat.Api.Hubs;
 [Authorize]
 public sealed class ChatHub(
     ChatService chat,
-    MessageRateLimiter limiter,
+    IRateLimiter limiter,
     IPresenceStore presence) : Hub
 {
     public override async Task OnConnectedAsync()

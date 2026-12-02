@@ -24,9 +24,10 @@
 | 網頁前端 | ✅ 登入／註冊、對話列表與未讀、氣泡式訊息、即時推送、重連補拉、好友邀請卡片、線上人數 |
 | PostgreSQL + migrations | ✅ 實測 `smoke 13/13`：seq、推送、冪等、`sinceSeq` 補拉、非成員 404、群組、附件 |
 | 群組對話 | ✅ 建立（owner 指派成員）／加入／移除／成員清單；只有 owner/admin 能改 |
+| Redis（選用） | ✅ presence、限流與 SignalR backplane；未設定時退回單程序實作 |
 | 附件 | ✅ `POST /api/attachments`（25 MB 上限、magic-byte 判斷 MIME）、`GET /api/attachments/{id}` |
 
-尚未實作：Redis（presence 與 backplane）、Web Push、附件配額與清理孤兒檔案。
+尚未實作：Web Push、附件配額與清理孤兒檔案、訊息編輯／刪除。
 
 ## 開發
 
@@ -93,8 +94,8 @@ Caddy 只監聽 `:80`，換成網域後會自動處理 TLS 與 WebSocket upgrade
 
 - **附件存在本機磁碟**（`Storage:Path`，預設 `./uploads`），沒有物件儲存、配額或孤兒清理；
   多人部署前應換成 S3/MinIO 並加上每位使用者的容量上限。
-- **presence 與限流都在記憶體**：重啟歸零、多實例不共用。`IPresenceStore` 已是介面，
-  換 Redis 只需改註冊；限流同理。
+- **沒有 Redis 時**：presence 與限流退回記憶體實作（重啟歸零、多實例不共用）。
+  設定 `ConnectionStrings__Redis` 後會自動切換，compose 預設已啟用。
 - **migrations 只針對 Postgres**：`src/Chat.Infrastructure/Migrations` 是以 Npgsql 產生的；
   SQLite 仍用 `EnsureCreated()`。兩者都由同一份 model 定義，但只有 Postgres 有版本化遷移。
 - **presence／限流仍是單程序狀態**：見上一條。

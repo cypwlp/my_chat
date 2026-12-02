@@ -44,10 +44,29 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(optio
 {
     options.MultipartBodyLengthLimit = AttachmentService.MaxBytes;
 });
-builder.Services.AddSingleton<MessageRateLimiter>();
-builder.Services.AddSingleton<IPresenceStore, InMemoryPresenceStore>();
 builder.Services.AddSingleton<IChatNotifier, SignalRChatNotifier>();
-builder.Services.AddSignalR();
+
+var redisConnection = builder.Configuration.GetConnectionString("Redis");
+var signalR = builder.Services.AddSignalR();
+if (string.IsNullOrWhiteSpace(redisConnection))
+{
+    builder.Services.AddSingleton<IPresenceStore, InMemoryPresenceStore>();
+    builder.Services.AddSingleton<IRateLimiter, MessageRateLimiter>();
+}
+else
+{
+    // Backplane + shared presence/limits: several API instances behind one
+    // proxy behave like one.
+    signalR.AddStackExchangeRedis(redisConnection, options =>
+    {
+        options.Configuration.ChannelPrefix = StackExchange.Redis.RedisChannel.Literal("mychat");
+    });
+    builder.Services.AddSingleton<StackExchange.Redis.IConnectionMultiplexer>(_ =>
+        StackExchange.Redis.ConnectionMultiplexer.Connect(redisConnection));
+    builder.Services.AddSingleton<IPresenceStore, RedisPresenceStore>();
+    builder.Services.AddSingleton<IRateLimiter, RedisRateLimiter>();
+}
+
 builder.Services.AddSingleton<IUserIdProvider, SubjectUserIdProvider>();
 
 builder.Services
@@ -107,7 +126,12 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 
-app.MapGet("/healthz", () => Results.Ok(new { status = "ok", provider }));
+app.MapGet("/healthz", () => Results.Ok(new
+{
+    status = "ok",
+    provider,
+    redis = !string.IsNullOrWhiteSpace(redisConnection),
+}));
 app.MapAuthEndpoints();
 app.MapConversationEndpoints();
 app.MapUserEndpoints();

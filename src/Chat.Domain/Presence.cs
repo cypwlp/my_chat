@@ -14,3 +14,12 @@ public interface IPresenceStore
 
     IReadOnlyCollection<Guid> OnlineUsers();
 }
+
+/// <summary>Per-user throttle for hub calls. In-memory for a single instance,
+/// Redis-backed when several instances share traffic.</summary>
+public interface IRateLimiter
+{
+    bool TryAcquire(Guid userId);
+
+    string Describe();
+}
