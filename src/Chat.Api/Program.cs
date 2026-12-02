@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using Chat.Api;
 using Chat.Api.Endpoints;
 using Chat.Api.Hubs;
 using Chat.Api.Notifications;
@@ -39,7 +40,11 @@ builder.Services.AddSingleton(new AttachmentOptions
     // PhysicalFileResult requires an absolute path, and the process working
     // directory differs between `dotnet run` and the container.
     Path = Path.GetFullPath(builder.Configuration["Storage:Path"] ?? "uploads"),
+    PerUserQuotaBytes = builder.Configuration.GetValue<long?>("Storage:PerUserQuotaBytes")
+        ?? 500L * 1024 * 1024,
+    OrphanTtlDays = builder.Configuration.GetValue<int?>("Storage:OrphanTtlDays") ?? 7,
 });
+builder.Services.AddHostedService<AttachmentCleanupService>();
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
 {
     options.MultipartBodyLengthLimit = AttachmentService.MaxBytes;

@@ -8,6 +8,9 @@ services:
       Database__Provider: postgres
       ConnectionStrings__Chat: "Host=postgres;Port=5432;Database=chat;Username=chat;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"
       ConnectionStrings__Redis: "redis:6379"
+      Storage__Path: /app/uploads
+    volumes:
+      - uploads-data:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -60,5 +63,6 @@ services:
 volumes:
   pg-data:
   redis-data:
+  uploads-data:
   caddy-data:
   caddy-config:

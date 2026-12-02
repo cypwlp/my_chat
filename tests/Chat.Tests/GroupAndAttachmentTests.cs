@@ -159,3 +159,101 @@ public sealed class GroupAndAttachmentTests : IDisposable
             attachments.SaveAsync(alice.Id, "empty.txt", new MemoryStream(), CancellationToken.None));
     }
 }
+
+public sealed class AttachmentQuotaTests : IDisposable
+{
+    private readonly string _databasePath =
+        Path.Combine(Path.GetTempPath(), $"chat-quota-{Guid.NewGuid():N}.db");
+
+    private readonly string _storagePath =
+        Path.Combine(Path.GetTempPath(), $"chat-quota-files-{Guid.NewGuid():N}");
+
+    private ChatDbContext NewContext()
+    {
+        var options = new DbContextOptionsBuilder<ChatDbContext>()
+            .UseSqlite($"Data Source={_databasePath}")
+            .Options;
+        var context = new ChatDbContext(options);
+        context.Database.EnsureCreated();
+        return context;
+    }
+
+    public void Dispose()
+    {
+        foreach (var suffix in new[] { string.Empty, "-wal", "-shm" })
+        {
+            try
+            {
+                File.Delete(_databasePath + suffix);
+            }
+            catch (IOException)
+            {
+            }
+        }
+
+        try
+        {
+            Directory.Delete(_storagePath, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    private static readonly byte[] Png =
+        [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2];
+
+    [Fact]
+    public async Task Uploads_are_capped_by_the_per_user_quota()
+    {
+        await using var context = NewContext();
+        var chat = new ChatService(context);
+        var alice = await chat.RegisterAsync("alice", "Alice", "password123", CancellationToken.None);
+
+        var attachments = new AttachmentService(context, new AttachmentOptions
+        {
+            Path = _storagePath,
+            PerUserQuotaBytes = 20,
+        });
+
+        await attachments.SaveAsync(alice.Id, "a.png", new MemoryStream(Png), CancellationToken.None);
+        await attachments.SaveAsync(alice.Id, "b.png", new MemoryStream(Png), CancellationToken.None);
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() =>
+            attachments.SaveAsync(alice.Id, "c.png", new MemoryStream(Png), CancellationToken.None));
+        Assert.Contains("quota", error.Message);
+    }
+
+    [Fact]
+    public async Task Cleanup_removes_only_unreferenced_uploads()
+    {
+        await using var context = NewContext();
+        var chat = new ChatService(context);
+        var alice = await chat.RegisterAsync("alice", "Alice", "password123", CancellationToken.None);
+        var bob = await chat.RegisterAsync("bob", "Bob", "password123", CancellationToken.None);
+        var conversation = await chat.CreateDirectAsync(alice.Id, bob.Id, CancellationToken.None);
+
+        var attachments = new AttachmentService(context, new AttachmentOptions { Path = _storagePath });
+        var orphan = await attachments.SaveAsync(alice.Id, "orphan.png", new MemoryStream(Png), CancellationToken.None);
+        var used = await attachments.SaveAsync(alice.Id, "used.png", new MemoryStream(Png), CancellationToken.None);
+        await chat.AppendAttachmentMessageAsync(
+            conversation.Id, alice.Id, "m1", used.Id, null, CancellationToken.None);
+
+        // Age both past the TTL.
+        foreach (var attachment in await context.Attachments.ToListAsync())
+        {
+            attachment.CreatedAt = DateTimeOffset.UtcNow.AddDays(-30);
+        }
+        await context.SaveChangesAsync(CancellationToken.None);
+
+        var result = await AttachmentCleanup.RunOnceAsync(
+            context,
+            new AttachmentOptions { Path = _storagePath, OrphanTtlDays = 7 },
+            CancellationToken.None);
+
+        Assert.Equal(1, result.Deleted);
+        Assert.False(File.Exists(Path.Combine(_storagePath, orphan.StorageKey)));
+        Assert.True(File.Exists(Path.Combine(_storagePath, used.StorageKey)));
+        Assert.Equal(1, await context.Attachments.CountAsync());
+    }
+}

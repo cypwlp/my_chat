@@ -25,9 +25,10 @@
 | PostgreSQL + migrations | ✅ 實測 `smoke 13/13`：seq、推送、冪等、`sinceSeq` 補拉、非成員 404、群組、附件 |
 | 群組對話 | ✅ 建立（owner 指派成員）／加入／移除／成員清單；只有 owner/admin 能改 |
 | Redis（選用） | ✅ presence、限流與 SignalR backplane；未設定時退回單程序實作 |
-| 附件 | ✅ `POST /api/attachments`（25 MB 上限、magic-byte 判斷 MIME）、`GET /api/attachments/{id}` |
+| 附件 | ✅ `POST /api/attachments`（25 MB／檔、magic-byte 判斷 MIME）、`GET /api/attachments/{id}` |
+| 附件治理 | ✅ 每位使用者 500 MB 配額（`Storage:PerUserQuotaBytes`）；12 小時一次清除未被訊息引用的孤兒檔（`Storage:OrphanTtlDays`） |
 
-尚未實作：Web Push、附件配額與清理孤兒檔案、訊息編輯／刪除。
+尚未實作：Web Push、訊息編輯／刪除、附件改存物件儲存（S3/MinIO）。
 
 ## 開發
 
@@ -92,8 +93,8 @@ Caddy 只監聽 `:80`，換成網域後會自動處理 TLS 與 WebSocket upgrade
 
 ## 已知限制
 
-- **附件存在本機磁碟**（`Storage:Path`，預設 `./uploads`），沒有物件儲存、配額或孤兒清理；
-  多人部署前應換成 S3/MinIO 並加上每位使用者的容量上限。
+- **附件存在本機磁碟**（`Storage:Path`，預設 `./uploads`，容器內為 `/app/uploads` 且有
+  volume）。配額與孤兒清理已具備，但多實例部署時各實例的磁碟不共用，仍需換成 S3/MinIO。
 - **沒有 Redis 時**：presence 與限流退回記憶體實作（重啟歸零、多實例不共用）。
   設定 `ConnectionStrings__Redis` 後會自動切換，compose 預設已啟用。
 - **migrations 只針對 Postgres**：`src/Chat.Infrastructure/Migrations` 是以 Npgsql 產生的；

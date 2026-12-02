@@ -38,6 +38,15 @@ public sealed class AttachmentService(ChatDbContext db, AttachmentOptions option
         var bytes = buffer.ToArray();
         var mime = DetectMime(bytes) ?? throw new ValidationException("unsupported file type");
 
+        var used = await db.Attachments
+            .Where(attachment => attachment.OwnerId == ownerId)
+            .SumAsync(attachment => attachment.Bytes, cancellationToken);
+        if (used + bytes.Length > options.PerUserQuotaBytes)
+        {
+            throw new ValidationException(
+                $"storage quota exceeded ({options.PerUserQuotaBytes / (1024 * 1024)} MB per user)");
+        }
+
         var attachment = new Attachment
         {
             OwnerId = ownerId,
@@ -132,4 +141,10 @@ public sealed class AttachmentService(ChatDbContext db, AttachmentOptions option
 public sealed class AttachmentOptions
 {
     public string Path { get; set; } = "uploads";
+
+    /// <summary>Per-user storage cap; 500 MB unless configured.</summary>
+    public long PerUserQuotaBytes { get; set; } = 500L * 1024 * 1024;
+
+    /// <summary>Unreferenced uploads older than this are deleted.</summary>
+    public int OrphanTtlDays { get; set; } = 7;
 }
