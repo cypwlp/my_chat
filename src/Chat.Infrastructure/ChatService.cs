@@ -134,7 +134,19 @@ public sealed class ChatService(ChatDbContext db)
                 conversation.Members
                     .Where(member => member.UserId == userId)
                     .Select(member => member.LastReadSeq)
-                    .FirstOrDefault()))
+                    .FirstOrDefault(),
+                conversation.Kind == ConversationKind.Direct
+                    ? conversation.Members
+                        .Where(member => member.UserId != userId)
+                        .Select(member => member.User!.Handle)
+                        .FirstOrDefault()
+                    : null,
+                conversation.Kind == ConversationKind.Direct
+                    ? conversation.Members
+                        .Where(member => member.UserId != userId)
+                        .Select(member => member.User!.DisplayName)
+                        .FirstOrDefault()
+                    : null))
             .ToListAsync(cancellationToken);
 
     public async Task<Message> AppendMessageAsync(
@@ -380,6 +392,17 @@ public sealed class ChatService(ChatDbContext db)
         return await db.Users.FirstOrDefaultAsync(
             candidate => candidate.Handle == normalized && candidate.Status == UserStatus.Active,
             cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> HandlesForAsync(
+        IEnumerable<Guid> userIds,
+        CancellationToken cancellationToken)
+    {
+        var ids = userIds.Distinct().ToList();
+        return await db.Users
+            .Where(user => ids.Contains(user.Id))
+            .Select(user => new { user.Id, user.Handle })
+            .ToDictionaryAsync(entry => entry.Id, entry => entry.Handle, cancellationToken);
     }
 
     public Task<User?> FindByIdAsync(Guid userId, CancellationToken cancellationToken) =>

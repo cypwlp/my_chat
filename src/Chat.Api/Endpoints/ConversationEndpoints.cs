@@ -55,7 +55,13 @@ public static class ConversationEndpoints
                     sinceSeq ?? 0,
                     limit ?? 50,
                     cancellationToken);
-                return Results.Ok(messages.Select(MessageDto.From));
+                var handles = await chat.HandlesForAsync(
+                    messages.Select(message => message.SenderId),
+                    cancellationToken);
+                return Results.Ok(messages.Select(message =>
+                    MessageDto.From(
+                        message,
+                        handles.TryGetValue(message.SenderId, out var handle) ? handle : null)));
             }
             catch (NotAMemberException)
             {

@@ -15,6 +15,7 @@ export interface MessageDto {
   createdAt: string;
   kind: MessageKind;
   attachmentId: string | null;
+  senderHandle: string | null;
 }
 
 export interface AttachmentDto {
@@ -38,6 +39,8 @@ export interface ConversationDto {
   title: string | null;
   lastSeq: number;
   lastReadSeq: number;
+  peerHandle?: string | null;
+  peerDisplayName?: string | null;
 }
 
 export interface FriendRequestView {

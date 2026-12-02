@@ -135,4 +135,6 @@ public sealed record ConversationSummary(
     string Kind,
     string? Title,
     long LastSeq,
-    long LastReadSeq);
+    long LastReadSeq,
+    string? PeerHandle,
+    string? PeerDisplayName);

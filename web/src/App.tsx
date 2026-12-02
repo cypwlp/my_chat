@@ -1,10 +1,40 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { HubConnection } from "@microsoft/signalr";
 import { api } from "./api";
 import { connectHub, type HubState } from "./signalr";
+import { IconChat, IconPaperclip, IconSend } from "./Icons";
 import type { ConversationDto, FriendRequestView, MessageDto, UserDto } from "./types";
 
 type AuthMode = "login" | "register";
+
+function hueOf(value: string): number {
+  return [...value].reduce((acc, character) => (acc * 31 + character.charCodeAt(0)) % 360, 7);
+}
+
+function Avatar({ id, label, small }: { id: string; label: string; small?: boolean }) {
+  const hue = hueOf(id);
+  const initials = label.replace(/^@/, "").slice(0, 2).toUpperCase() || "?";
+  return (
+    <span
+      className={`avatar ${small ? "sm" : ""}`}
+      style={{
+        background: `linear-gradient(145deg, hsl(${hue} 62% 54%), hsl(${(hue + 40) % 360} 62% 42%))`,
+      }}
+    >
+      {initials}
+    </span>
+  );
+}
+
+function dayLabel(iso: string): string {
+  const date = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return "Today";
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
 
 export default function App() {
   const [user, setUser] = useState<UserDto | null>(null);
@@ -19,9 +49,9 @@ export default function App() {
   const [messages, setMessages] = useState<MessageDto[]>([]);
   const [draft, setDraft] = useState("");
   const [peerHandle, setPeerHandle] = useState("");
-  const [requests, setRequests] = useState<FriendRequestView[]>([]);
   const [groupTitle, setGroupTitle] = useState("");
   const [groupHandles, setGroupHandles] = useState("");
+  const [requests, setRequests] = useState<FriendRequestView[]>([]);
   const [online, setOnline] = useState<string[]>([]);
   const [hubState, setHubState] = useState<HubState>("disconnected");
 
@@ -85,7 +115,7 @@ export default function App() {
     const last = history[history.length - 1];
     if (last) {
       recordSeq(conversationId, last.seq);
-      void api.markRead(conversationId, last.seq).catch(() => {});
+      void api.markRead(conversationId, last.seq).then(() => refreshConversations()).catch(() => {});
     }
   }
 
@@ -115,7 +145,10 @@ export default function App() {
         return [...current, message].sort((left, right) => left.seq - right.seq);
       });
       recordSeq(message.conversationId, message.seq);
-      void api.markRead(message.conversationId, message.seq).catch(() => {});
+      void api
+        .markRead(message.conversationId, message.seq)
+        .then(() => refreshConversations())
+        .catch(() => {});
     }
     void refreshConversations();
   };
@@ -177,7 +210,6 @@ export default function App() {
       void hubRef.current?.stop();
       hubRef.current = null;
     };
-    // Intentionally runs once: bootstrap captures refs, not state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -224,6 +256,29 @@ export default function App() {
     }
   };
 
+  const createGroup = async () => {
+    const title = groupTitle.trim();
+    const handles = groupHandles
+      .split(",")
+      .map((value) => value.trim().replace(/^@/, ""))
+      .filter(Boolean);
+    if (!title) return;
+    setError("");
+    try {
+      const members = await Promise.all(handles.map((value) => api.userByHandle(value)));
+      const conversation = await api.createGroup(
+        title,
+        members.map((member) => member.id),
+      );
+      await refreshConversations();
+      await openConversation(conversation.id);
+      setGroupTitle("");
+      setGroupHandles("");
+    } catch (caught) {
+      setError(String(caught));
+    }
+  };
+
   const respondToRequest = async (id: string, accept: boolean) => {
     setError("");
     try {
@@ -234,29 +289,6 @@ export default function App() {
       }
       await refreshRequests();
       await refreshConversations();
-    } catch (caught) {
-      setError(String(caught));
-    }
-  };
-
-  const createGroup = async () => {
-    const title = groupTitle.trim();
-    const handles = groupHandles
-      .split(",")
-      .map((value) => value.trim().replace(/^@/, ""))
-      .filter(Boolean);
-    if (!title) return;
-    setError("");
-    try {
-      const members = await Promise.all(handles.map((handle) => api.userByHandle(handle)));
-      const conversation = await api.createGroup(
-        title,
-        members.map((member) => member.id),
-      );
-      await refreshConversations();
-      await openConversation(conversation.id);
-      setGroupTitle("");
-      setGroupHandles("");
     } catch (caught) {
       setError(String(caught));
     }
@@ -309,7 +341,14 @@ export default function App() {
     return (
       <div className="auth">
         <form className="auth-card" onSubmit={submitAuth}>
-          <h1>my_chat</h1>
+          <div className="auth-brand">
+            <span className="mark">C</span>
+            <div>
+              <h1>my_chat</h1>
+              <div className="sub">SignalR · Postgres · Redis</div>
+            </div>
+          </div>
+
           <div className="mode">
             <button
               type="button"
@@ -370,12 +409,17 @@ export default function App() {
   }
 
   const active = conversations.find((conversation) => conversation.id === activeId) ?? null;
+  const activeTitle =
+    active?.title ?? (active?.peerHandle ? `@${active.peerHandle}` : "Conversation");
+
+  let lastDay = "";
 
   return (
     <div className="shell">
       <aside className="sidebar">
         <div className="me">
-          <div>
+          <Avatar id={user.id} label={user.displayName} />
+          <div className="meta">
             <strong>{user.displayName}</strong>
             <span className="handle">@{user.handle}</span>
           </div>
@@ -388,14 +432,16 @@ export default function App() {
           <input
             value={peerHandle}
             onChange={(event) => setPeerHandle(event.target.value)}
-            placeholder="Start chat with @handle"
+            placeholder="@handle"
             onKeyDown={(event) => {
               if (event.key === "Enter") void startChat();
             }}
           />
-          <button onClick={() => void startChat()}>Open</button>
+          <button onClick={() => void startChat()} title="Open a direct chat">
+            <IconChat width={14} height={14} />
+          </button>
           <button className="ghost" onClick={() => void addFriend()}>
-            Add friend
+            Add
           </button>
         </div>
 
@@ -403,14 +449,16 @@ export default function App() {
           <input
             value={groupTitle}
             onChange={(event) => setGroupTitle(event.target.value)}
-            placeholder="New group title"
+            placeholder="New group"
           />
           <input
             value={groupHandles}
             onChange={(event) => setGroupHandles(event.target.value)}
             placeholder="@a, @b"
           />
-          <button onClick={() => void createGroup()}>Create</button>
+          <button className="ghost" onClick={() => void createGroup()}>
+            Create
+          </button>
         </div>
 
         {requests.length > 0 ? (
@@ -418,11 +466,12 @@ export default function App() {
             <div className="requests-title">Friend requests</div>
             {requests.map((request) => (
               <div className="request" key={request.id}>
+                <Avatar id={request.fromUserId} label={request.fromHandle} small />
                 <span className="title">@{request.fromHandle}</span>
                 <div className="request-actions">
                   <button onClick={() => void respondToRequest(request.id, true)}>Accept</button>
                   <button className="ghost" onClick={() => void respondToRequest(request.id, false)}>
-                    Reject
+                    ✕
                   </button>
                 </div>
               </div>
@@ -432,23 +481,33 @@ export default function App() {
 
         <div className="conversations">
           {conversations.length === 0 ? (
-            <div className="empty">No conversations yet.</div>
+            <div className="empty">
+              <IconChat />
+              <span>No conversations yet.</span>
+            </div>
           ) : (
             conversations.map((conversation) => {
-              const unread = Math.max(0, conversation.lastSeq - conversation.lastReadSeq);
+              const isActive = conversation.id === activeId;
+              const unread = isActive
+                ? 0
+                : Math.max(0, conversation.lastSeq - conversation.lastReadSeq);
+              const title =
+                conversation.title ??
+                (conversation.peerHandle ? `@${conversation.peerHandle}` : "Direct chat");
               return (
                 <button
                   key={conversation.id}
-                  className={`conversation ${conversation.id === activeId ? "active" : ""}`}
+                  className={`conversation ${isActive ? "active" : ""}`}
                   onClick={() => void openConversation(conversation.id)}
                 >
-                  <span className="title">
-                    {conversation.title ?? `Direct · ${conversation.id.slice(0, 8)}`}
+                  <Avatar id={conversation.id} label={title} />
+                  <span className="body">
+                    <span className="title">{title}</span>
+                    <span className="meta">
+                      {conversation.kind === "group" ? "group" : "direct"} · seq {conversation.lastSeq}
+                    </span>
                   </span>
-                  <span className="meta">
-                    seq {conversation.lastSeq}
-                    {unread > 0 ? <em className="unread">{unread}</em> : null}
-                  </span>
+                  {unread > 0 ? <em className="unread">{unread}</em> : null}
                 </button>
               );
             })
@@ -458,55 +517,80 @@ export default function App() {
 
       <main className="chat">
         <header>
-          <div>
-            <strong>{active ? (active.title ?? "Direct message") : "Pick a conversation"}</strong>
-            <span className={`hub ${hubState}`}>{hubState}</span>
+          <Avatar id={active?.id ?? "none"} label={activeTitle} />
+          <div className="who">
+            <strong>{activeTitle}</strong>
+            <div className="sub">
+              <span className={`dot ${hubState === "connected" ? "online" : ""}`} />
+              {hubState}
+              {online.length > 0 ? ` · ${online.length} online` : ""}
+            </div>
           </div>
-          {online.length > 0 ? (
-            <span className="online-count">{online.length} online</span>
-          ) : null}
           {error ? <span className="error inline">{error}</span> : null}
         </header>
 
         <div className="messages" ref={listRef}>
           {messages.length === 0 ? (
-            <div className="empty">No messages yet.</div>
+            <div className="empty">
+              <IconChat />
+              <span>No messages yet. Say hi.</span>
+            </div>
           ) : (
-            messages.map((message) => (
-              <div
-                key={message.id}
-                className={`bubble ${message.senderId === user.id ? "mine" : "theirs"} ${message.kind}`}
-              >
-                {message.kind === "image" && message.attachmentId ? (
-                  <img
-                    className="attachment"
-                    src={`/api/attachments/${message.attachmentId}`}
-                    alt={message.body ?? "image"}
-                  />
-                ) : message.kind === "file" && message.attachmentId ? (
-                  <a
-                    className="attachment-file"
-                    href={`/api/attachments/${message.attachmentId}`}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {message.body}
-                  </a>
-                ) : (
-                  <div className="body">{message.body}</div>
-                )}
-                <div className="stamp">
-                  #{message.seq} · {new Date(message.createdAt).toLocaleTimeString()}
-                </div>
-              </div>
-            ))
+            messages.map((message) => {
+              const day = new Date(message.createdAt).toDateString();
+              const showDay = day !== lastDay;
+              lastDay = day;
+              const mine = message.senderId === user.id;
+              return (
+                <Fragment key={message.id}>
+                  {showDay ? <div className="day">{dayLabel(message.createdAt)}</div> : null}
+                  <div className={`msg ${mine ? "mine" : ""}`}>
+                    {!mine ? (
+                      <Avatar
+                        id={message.senderId}
+                        label={message.senderHandle ?? message.senderId.slice(0, 2)}
+                        small
+                      />
+                    ) : null}
+                    <div className="bubble">
+                      {message.kind === "image" && message.attachmentId ? (
+                        <img
+                          className="attachment"
+                          src={`/api/attachments/${message.attachmentId}`}
+                          alt={message.body ?? "image"}
+                        />
+                      ) : message.kind === "file" && message.attachmentId ? (
+                        <a
+                          className="attachment-file"
+                          href={`/api/attachments/${message.attachmentId}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {message.body}
+                        </a>
+                      ) : (
+                        <div>{message.body}</div>
+                      )}
+                      <div className="stamp">
+                        {new Date(message.createdAt).toLocaleTimeString([], {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                        {" · #"}
+                        {message.seq}
+                      </div>
+                    </div>
+                  </div>
+                </Fragment>
+              );
+            })
           )}
         </div>
 
         <footer>
-          <label className="attach">
+          <label className="icon-btn attach" title="Attach a file">
+            <IconPaperclip />
             <input type="file" onChange={(event) => void attach(event)} disabled={!active} />
-            Attach
           </label>
           <textarea
             value={draft}
@@ -520,8 +604,13 @@ export default function App() {
               }
             }}
           />
-          <button className="primary" onClick={() => void send()} disabled={!active || !draft.trim()}>
-            Send
+          <button
+            className="icon-btn primary"
+            onClick={() => void send()}
+            disabled={!active || !draft.trim()}
+            title="Send"
+          >
+            <IconSend />
           </button>
         </footer>
       </main>

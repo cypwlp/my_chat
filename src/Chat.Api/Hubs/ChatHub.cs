@@ -52,7 +52,8 @@ public sealed class ChatHub(
             body,
             Context.ConnectionAborted);
 
-        var dto = MessageDto.From(message);
+        var sender = await chat.FindByIdAsync(senderId, Context.ConnectionAborted);
+        var dto = MessageDto.From(message, sender?.Handle);
 
         // Delivery is computed from membership on every send instead of SignalR
         // groups, so removing a member takes effect immediately.
@@ -82,7 +83,8 @@ public sealed class ChatHub(
             caption,
             Context.ConnectionAborted);
 
-        var dto = MessageDto.From(message);
+        var sender = await chat.FindByIdAsync(senderId, Context.ConnectionAborted);
+        var dto = MessageDto.From(message, sender?.Handle);
         var recipients = await chat.MemberIdsAsync(conversationId, Context.ConnectionAborted);
         await Clients.Users(recipients.Select(id => id.ToString()).ToArray())
             .SendAsync("message", dto);
