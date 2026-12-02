@@ -1,11 +1,13 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { HubConnection } from "@microsoft/signalr";
 import { api } from "./api";
 import { connectHub, type HubState } from "./signalr";
-import { IconChat, IconPaperclip, IconSend } from "./Icons";
+import { IconChat, IconPaperclip, IconSend, IconSettings } from "./Icons";
+import { LANGUAGES, detectLang, translator, type Lang, type Translate } from "./i18n";
 import type { ConversationDto, FriendRequestView, MessageDto, UserDto } from "./types";
 
 type AuthMode = "login" | "register";
+type Theme = "system" | "light" | "dark";
 
 function hueOf(value: string): number {
   return [...value].reduce((acc, character) => (acc * 31 + character.charCodeAt(0)) % 360, 7);
@@ -26,17 +28,26 @@ function Avatar({ id, label, small }: { id: string; label: string; small?: boole
   );
 }
 
-function dayLabel(iso: string): string {
+function dayLabel(iso: string, t: Translate): string {
   const date = new Date(iso);
   const today = new Date();
   const yesterday = new Date();
   yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return "Today";
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  if (date.toDateString() === today.toDateString()) return t("today");
+  if (date.toDateString() === yesterday.toDateString()) return t("yesterday");
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 export default function App() {
+  const [theme, setTheme] = useState<Theme>(
+    () => (localStorage.getItem("mychat:theme") as Theme | null) ?? "system",
+  );
+  const [lang, setLang] = useState<Lang>(() => detectLang());
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const t = useMemo(() => translator(lang), [lang]);
+  const tRef = useRef<Translate>(t);
+  tRef.current = t;
+
   const [user, setUser] = useState<UserDto | null>(null);
   const [mode, setMode] = useState<AuthMode>("login");
   const [handle, setHandle] = useState("");
@@ -60,6 +71,23 @@ export default function App() {
   const lastSeqRef = useRef<Record<string, number>>({});
   const listRef = useRef<HTMLDivElement | null>(null);
   const messageHandlerRef = useRef<(message: MessageDto) => void>(() => {});
+
+  useEffect(() => {
+    localStorage.setItem("mychat:theme", theme);
+    const media = window.matchMedia("(prefers-color-scheme: light)");
+    const apply = () => {
+      const resolved = theme === "system" ? (media.matches ? "light" : "dark") : theme;
+      document.documentElement.dataset.theme = resolved;
+    };
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem("mychat:lang", lang);
+    document.documentElement.lang = lang;
+  }, [lang]);
 
   useEffect(() => {
     activeIdRef.current = activeId;
@@ -115,7 +143,10 @@ export default function App() {
     const last = history[history.length - 1];
     if (last) {
       recordSeq(conversationId, last.seq);
-      void api.markRead(conversationId, last.seq).then(() => refreshConversations()).catch(() => {});
+      void api
+        .markRead(conversationId, last.seq)
+        .then(() => refreshConversations())
+        .catch(() => {});
     }
   }
 
@@ -337,6 +368,50 @@ export default function App() {
     setHubState("disconnected");
   };
 
+  const settingsModal = settingsOpen ? (
+    <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
+      <div className="modal" onClick={(event) => event.stopPropagation()}>
+        <h2>{t("settings")}</h2>
+
+        <div className="field">
+          <label>{t("theme")}</label>
+          <div className="seg">
+            {(["system", "light", "dark"] as Theme[]).map((value) => (
+              <button
+                key={value}
+                className={theme === value ? "active" : ""}
+                onClick={() => setTheme(value)}
+              >
+                {t(
+                  value === "system" ? "themeSystem" : value === "light" ? "themeLight" : "themeDark",
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field">
+          <label>{t("language")}</label>
+          <div className="seg">
+            {LANGUAGES.map((item) => (
+              <button
+                key={item.id}
+                className={lang === item.id ? "active" : ""}
+                onClick={() => setLang(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <footer>
+          <button onClick={() => setSettingsOpen(false)}>{t("close")}</button>
+        </footer>
+      </div>
+    </div>
+  ) : null;
+
   if (!user) {
     return (
       <div className="auth">
@@ -345,8 +420,16 @@ export default function App() {
             <span className="mark">C</span>
             <div>
               <h1>my_chat</h1>
-              <div className="sub">SignalR · Postgres · Redis</div>
+              <div className="sub">{t("tagline")}</div>
             </div>
+            <button
+              type="button"
+              className="ghost icon-btn"
+              onClick={() => setSettingsOpen(true)}
+              title={t("settings")}
+            >
+              <IconSettings width={16} height={16} />
+            </button>
           </div>
 
           <div className="mode">
@@ -355,19 +438,19 @@ export default function App() {
               className={mode === "login" ? "active" : ""}
               onClick={() => setMode("login")}
             >
-              Sign in
+              {t("signIn")}
             </button>
             <button
               type="button"
               className={mode === "register" ? "active" : ""}
               onClick={() => setMode("register")}
             >
-              Create account
+              {t("createAccount")}
             </button>
           </div>
 
           <label>
-            Handle
+            {t("handle")}
             <input
               value={handle}
               onChange={(event) => setHandle(event.target.value)}
@@ -378,7 +461,7 @@ export default function App() {
 
           {mode === "register" ? (
             <label>
-              Display name
+              {t("displayName")}
               <input
                 value={displayName}
                 onChange={(event) => setDisplayName(event.target.value)}
@@ -388,12 +471,12 @@ export default function App() {
           ) : null}
 
           <label>
-            Password
+            {t("password")}
             <input
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="at least 8 characters"
+              placeholder={t("passwordHint")}
               autoComplete={mode === "login" ? "current-password" : "new-password"}
             />
           </label>
@@ -401,16 +484,17 @@ export default function App() {
           {error ? <div className="error">{error}</div> : null}
 
           <button className="primary" type="submit">
-            {mode === "login" ? "Sign in" : "Create account"}
+            {mode === "login" ? t("signIn") : t("createAccount")}
           </button>
         </form>
+        {settingsModal}
       </div>
     );
   }
 
   const active = conversations.find((conversation) => conversation.id === activeId) ?? null;
   const activeTitle =
-    active?.title ?? (active?.peerHandle ? `@${active.peerHandle}` : "Conversation");
+    active?.title ?? (active?.peerHandle ? `@${active.peerHandle}` : t("conversation"));
 
   let lastDay = "";
 
@@ -423,8 +507,15 @@ export default function App() {
             <strong>{user.displayName}</strong>
             <span className="handle">@{user.handle}</span>
           </div>
+          <button
+            className="ghost icon-btn"
+            onClick={() => setSettingsOpen(true)}
+            title={t("settings")}
+          >
+            <IconSettings width={15} height={15} />
+          </button>
           <button className="ghost" onClick={() => void logout()}>
-            Sign out
+            {t("signOut")}
           </button>
         </div>
 
@@ -437,11 +528,11 @@ export default function App() {
               if (event.key === "Enter") void startChat();
             }}
           />
-          <button onClick={() => void startChat()} title="Open a direct chat">
+          <button onClick={() => void startChat()} title={t("startChat")}>
             <IconChat width={14} height={14} />
           </button>
           <button className="ghost" onClick={() => void addFriend()}>
-            Add
+            {t("add")}
           </button>
         </div>
 
@@ -449,28 +540,33 @@ export default function App() {
           <input
             value={groupTitle}
             onChange={(event) => setGroupTitle(event.target.value)}
-            placeholder="New group"
+            placeholder={t("newGroup")}
           />
           <input
             value={groupHandles}
             onChange={(event) => setGroupHandles(event.target.value)}
-            placeholder="@a, @b"
+            placeholder={t("membersPlaceholder")}
           />
           <button className="ghost" onClick={() => void createGroup()}>
-            Create
+            {t("create")}
           </button>
         </div>
 
         {requests.length > 0 ? (
           <div className="requests">
-            <div className="requests-title">Friend requests</div>
+            <div className="requests-title">{t("friendRequests")}</div>
             {requests.map((request) => (
               <div className="request" key={request.id}>
                 <Avatar id={request.fromUserId} label={request.fromHandle} small />
                 <span className="title">@{request.fromHandle}</span>
                 <div className="request-actions">
-                  <button onClick={() => void respondToRequest(request.id, true)}>Accept</button>
-                  <button className="ghost" onClick={() => void respondToRequest(request.id, false)}>
+                  <button onClick={() => void respondToRequest(request.id, true)}>
+                    {t("accept")}
+                  </button>
+                  <button
+                    className="ghost"
+                    onClick={() => void respondToRequest(request.id, false)}
+                  >
                     ✕
                   </button>
                 </div>
@@ -483,7 +579,7 @@ export default function App() {
           {conversations.length === 0 ? (
             <div className="empty">
               <IconChat />
-              <span>No conversations yet.</span>
+              <span>{t("noConversations")}</span>
             </div>
           ) : (
             conversations.map((conversation) => {
@@ -493,7 +589,7 @@ export default function App() {
                 : Math.max(0, conversation.lastSeq - conversation.lastReadSeq);
               const title =
                 conversation.title ??
-                (conversation.peerHandle ? `@${conversation.peerHandle}` : "Direct chat");
+                (conversation.peerHandle ? `@${conversation.peerHandle}` : t("conversation"));
               return (
                 <button
                   key={conversation.id}
@@ -504,7 +600,8 @@ export default function App() {
                   <span className="body">
                     <span className="title">{title}</span>
                     <span className="meta">
-                      {conversation.kind === "group" ? "group" : "direct"} · seq {conversation.lastSeq}
+                      {conversation.kind === "group" ? t("group") : t("direct")} · seq{" "}
+                      {conversation.lastSeq}
                     </span>
                   </span>
                   {unread > 0 ? <em className="unread">{unread}</em> : null}
@@ -522,8 +619,8 @@ export default function App() {
             <strong>{activeTitle}</strong>
             <div className="sub">
               <span className={`dot ${hubState === "connected" ? "online" : ""}`} />
-              {hubState}
-              {online.length > 0 ? ` · ${online.length} online` : ""}
+              {t(hubState)}
+              {online.length > 0 ? ` · ${t("online", { count: online.length })}` : ""}
             </div>
           </div>
           {error ? <span className="error inline">{error}</span> : null}
@@ -533,7 +630,7 @@ export default function App() {
           {messages.length === 0 ? (
             <div className="empty">
               <IconChat />
-              <span>No messages yet. Say hi.</span>
+              <span>{t("noMessages")}</span>
             </div>
           ) : (
             messages.map((message) => {
@@ -543,7 +640,9 @@ export default function App() {
               const mine = message.senderId === user.id;
               return (
                 <Fragment key={message.id}>
-                  {showDay ? <div className="day">{dayLabel(message.createdAt)}</div> : null}
+                  {showDay ? (
+                    <div className="day">{dayLabel(message.createdAt, t)}</div>
+                  ) : null}
                   <div className={`msg ${mine ? "mine" : ""}`}>
                     {!mine ? (
                       <Avatar
@@ -588,14 +687,14 @@ export default function App() {
         </div>
 
         <footer>
-          <label className="icon-btn attach" title="Attach a file">
+          <label className="icon-btn attach" title={t("attach")}>
             <IconPaperclip />
             <input type="file" onChange={(event) => void attach(event)} disabled={!active} />
           </label>
           <textarea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder={active ? "Write a message…" : "Pick a conversation first"}
+            placeholder={active ? t("writeMessage") : t("pickFirst")}
             disabled={!active}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
@@ -608,12 +707,14 @@ export default function App() {
             className="icon-btn primary"
             onClick={() => void send()}
             disabled={!active || !draft.trim()}
-            title="Send"
+            title={t("send")}
           >
             <IconSend />
           </button>
         </footer>
       </main>
+
+      {settingsModal}
     </div>
   );
 }
