@@ -18,7 +18,13 @@ import { MomentsView } from "./views/MomentsView";
 import { FriendsView } from "./views/FriendsView";
 import { ProfileView } from "./views/ProfileView";
 import { LANGUAGES, detectLang, translator, type Lang, type Translate } from "./i18n";
-import type { ConversationDto, FriendRequestView, MessageDto, UserDto } from "./types";
+import type {
+  ConversationDto,
+  FriendRequestView,
+  MemberView,
+  MessageDto,
+  UserDto,
+} from "./types";
 
 type AuthMode = "login" | "register";
 type Theme = "system" | "light" | "dark";
@@ -61,6 +67,9 @@ export default function App() {
   const [groupHandles, setGroupHandles] = useState("");
   const [requests, setRequests] = useState<FriendRequestView[]>([]);
   const [online, setOnline] = useState<string[]>([]);
+  const [members, setMembers] = useState<MemberView[]>([]);
+  const [showMembers, setShowMembers] = useState(false);
+  const [memberHandle, setMemberHandle] = useState("");
   const [hubState, setHubState] = useState<HubState>("disconnected");
 
   const hubRef = useRef<HubConnection | null>(null);
@@ -126,6 +135,41 @@ export default function App() {
     }
   }
 
+  async function refreshMembers(conversationId: string) {
+    try {
+      setMembers(await api.members(conversationId));
+    } catch {
+      setMembers([]);
+    }
+  }
+
+  const addMember = async () => {
+    const conversationId = activeIdRef.current;
+    const target = memberHandle.trim().replace(/^@/, "");
+    if (!conversationId || !target) return;
+    try {
+      const peer = await api.userByHandle(target);
+      await api.addMember(conversationId, peer.id);
+      setMemberHandle("");
+      await refreshMembers(conversationId);
+      await refreshConversations();
+    } catch (caught) {
+      setError(String(caught));
+    }
+  };
+
+  const removeMember = async (userId: string) => {
+    const conversationId = activeIdRef.current;
+    if (!conversationId) return;
+    try {
+      await api.removeMember(conversationId, userId);
+      await refreshMembers(conversationId);
+      await refreshConversations();
+    } catch (caught) {
+      setError(String(caught));
+    }
+  };
+
   async function refreshConversations() {
     const list = await api.conversations();
     setConversations(list);
@@ -135,6 +179,8 @@ export default function App() {
   async function openConversation(conversationId: string) {
     activeIdRef.current = conversationId;
     setActiveId(conversationId);
+    setShowMembers(false);
+    setMembers([]);
     const history = await api.messages(conversationId, 0);
     setMessages(history);
     const last = history[history.length - 1];
@@ -670,8 +716,81 @@ export default function App() {
               {online.length > 0 ? ` · ${t("online", { count: online.length })}` : ""}
             </div>
           </div>
+          {active?.kind === "group" ? (
+            <button
+              className="ghost small"
+              onClick={() => {
+                const next = !showMembers;
+                setShowMembers(next);
+                if (next && activeId) void refreshMembers(activeId);
+              }}
+            >
+              <IconUsers width={14} height={14} />
+              {t("members")}
+              {members.length > 0 ? ` ${members.length}` : ""}
+            </button>
+          ) : null}
           {error ? <span className="error inline">{error}</span> : null}
         </header>
+
+        {showMembers && active?.kind === "group" ? (
+          <div className="members-panel">
+            <header>
+              <strong>{t("members")}</strong>
+              <button className="ghost" onClick={() => setShowMembers(false)}>
+                ×
+              </button>
+            </header>
+            <ul>
+              {members.map((member) => {
+                const me = members.find((entry) => entry.userId === user.id);
+                const canManage = me?.role === "owner" || me?.role === "admin";
+                return (
+                  <li key={member.userId}>
+                    <Avatar id={member.userId} label={member.displayName} small />
+                    <span className="who">
+                      <strong>{member.displayName}</strong>
+                      <span className="handle">@{member.handle}</span>
+                    </span>
+                    <span className="role">
+                      {t(
+                        member.role === "owner"
+                          ? "roleOwner"
+                          : member.role === "admin"
+                            ? "roleAdmin"
+                            : "roleMember",
+                      )}
+                    </span>
+                    {canManage && member.role !== "owner" && member.userId !== user.id ? (
+                      <button className="ghost small" onClick={() => void removeMember(member.userId)}>
+                        {t("removeMember")}
+                      </button>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+            {(() => {
+              const me = members.find((entry) => entry.userId === user.id);
+              const canManage = me?.role === "owner" || me?.role === "admin";
+              return canManage ? (
+                <div className="members-add">
+                  <input
+                    value={memberHandle}
+                    onChange={(event) => setMemberHandle(event.target.value)}
+                    placeholder={t("memberPlaceholder")}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") void addMember();
+                    }}
+                  />
+                  <button className="primary" onClick={() => void addMember()}>
+                    {t("addMember")}
+                  </button>
+                </div>
+              ) : null;
+            })()}
+          </div>
+        ) : null}
 
         <div className="messages" ref={listRef}>
           {messages.length === 0 ? (

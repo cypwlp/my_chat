@@ -38,6 +38,14 @@ const en = {
   themeDark: "Dark",
   close: "Close",
 
+  members: "Members",
+  addMember: "Add",
+  removeMember: "Remove",
+  roleOwner: "owner",
+  roleAdmin: "admin",
+  roleMember: "member",
+  memberPlaceholder: "@handle",
+
   connecting: "connecting",
   connected: "connected",
   reconnecting: "reconnecting",
@@ -123,6 +131,14 @@ const zhTW: typeof en = {
   themeDark: "深色",
   close: "關閉",
 
+  members: "成員",
+  addMember: "新增",
+  removeMember: "移除",
+  roleOwner: "擁有者",
+  roleAdmin: "管理員",
+  roleMember: "成員",
+  memberPlaceholder: "@handle",
+
   connecting: "連線中",
   connected: "已連線",
   reconnecting: "重新連線中",
@@ -203,6 +219,14 @@ const zhCN: typeof en = {
   themeLight: "浅色",
   themeDark: "深色",
   close: "关闭",
+
+  members: "成员",
+  addMember: "添加",
+  removeMember: "移除",
+  roleOwner: "所有者",
+  roleAdmin: "管理员",
+  roleMember: "成员",
+  memberPlaceholder: "@handle",
 
   connecting: "连接中",
   connected: "已连接",
