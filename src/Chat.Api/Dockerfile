@@ -2,6 +2,9 @@
 # references resolve.
 # The SPA is built first and copied into the API image's wwwroot.
 FROM node:22-alpine AS web
+# Set to "/chat/" when the app is mounted under a path prefix.
+ARG VITE_BASE=/
+ENV VITE_BASE=${VITE_BASE}
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund

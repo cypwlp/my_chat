@@ -1,4 +1,5 @@
 import { Avatar } from "./Avatar";
+import { withBase } from "../api";
 import { IconHeart } from "../Icons";
 import type { Translate } from "../i18n";
 import type { PostView } from "../types";
@@ -30,7 +31,7 @@ export function PostCard({ post, currentUserId, t, onLike, onDelete }: Props) {
 
         {post.body ? <p className="post-body">{post.body}</p> : null}
         {post.attachmentId ? (
-          <img className="post-image" src={`/api/attachments/${post.attachmentId}`} alt="" />
+          <img className="post-image" src={withBase(`/api/attachments/${post.attachmentId}`)} alt="" />
         ) : null}
 
         <footer>

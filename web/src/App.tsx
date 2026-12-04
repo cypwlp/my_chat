@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { HubConnection } from "@microsoft/signalr";
-import { api } from "./api";
+import { api, withBase } from "./api";
 import { connectHub, type HubState } from "./signalr";
 import {
   IconChat,
@@ -821,13 +821,13 @@ export default function App() {
                       {message.kind === "image" && message.attachmentId ? (
                         <img
                           className="attachment"
-                          src={`/api/attachments/${message.attachmentId}`}
+                          src={withBase(`/api/attachments/${message.attachmentId}`)}
                           alt={message.body ?? "image"}
                         />
                       ) : message.kind === "file" && message.attachmentId ? (
                         <a
                           className="attachment-file"
-                          href={`/api/attachments/${message.attachmentId}`}
+                          href={withBase(`/api/attachments/${message.attachmentId}`)}
                           target="_blank"
                           rel="noreferrer"
                         >

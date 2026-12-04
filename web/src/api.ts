@@ -10,8 +10,15 @@ import type {
   UserDto,
 } from "./types";
 
+// Vite rewrites import.meta.env.BASE_URL from the VITE_BASE build arg, so the
+// same bundle works at "/" (dev) and at "/chat/" behind the shared nginx.
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+/** Prefix an API path with the deployment base ("/chat/api/..." in production). */
+export const withBase = (path: string): string => `${BASE}${path}`;
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(path, {
+  const response = await fetch(withBase(path), {
     credentials: "include",
     ...init,
     headers: {
@@ -83,7 +90,7 @@ export const api = {
   uploadAttachment: async (file: File) => {
     const form = new FormData();
     form.append("file", file);
-    const response = await fetch("/api/attachments", {
+    const response = await fetch(withBase("/api/attachments"), {
       method: "POST",
       credentials: "include",
       body: form,

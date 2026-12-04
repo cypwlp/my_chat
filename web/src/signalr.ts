@@ -1,4 +1,5 @@
 import { HubConnectionBuilder, LogLevel, type HubConnection } from "@microsoft/signalr";
+import { withBase } from "./api";
 import type { MessageDto } from "./types";
 
 export type HubState = "connecting" | "connected" | "reconnecting" | "disconnected";
@@ -15,7 +16,7 @@ interface Handlers {
 
 export function connectHub(handlers: Handlers): HubConnection {
   const connection = new HubConnectionBuilder()
-    .withUrl("/hubs/chat")
+    .withUrl(withBase("/hubs/chat"))
     .withAutomaticReconnect([0, 1000, 2000, 5000, 10000])
     .configureLogging(LogLevel.Warning)
     .build();

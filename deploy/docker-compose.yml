@@ -3,6 +3,8 @@ services:
     build:
       context: ..
       dockerfile: src/Chat.Api/Dockerfile
+      args:
+        VITE_BASE: ${VITE_BASE:-/}
     environment:
       ASPNETCORE_URLS: http://+:8080
       Database__Provider: postgres
