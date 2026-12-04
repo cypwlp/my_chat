@@ -44,6 +44,20 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
+      # `dotnet list package --vulnerable` always exits 0, so the output is
+      # matched instead of the exit code.
+      - name: Vulnerable packages
+        env:
+          # Force English so the grep below matches on any runner locale.
+          DOTNET_CLI_UI_LANGUAGE: en
+        run: |
+          output=$(dotnet list Chat.slnx package --vulnerable --include-transitive)
+          echo "$output"
+          if echo "$output" | grep -q "has the following vulnerable packages"; then
+            echo "::error::vulnerable NuGet packages found"
+            exit 1
+          fi
+
       - name: dotnet test (SQLite provider)
         run: dotnet test Chat.slnx --nologo
 
