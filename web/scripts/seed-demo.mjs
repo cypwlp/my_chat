@@ -98,8 +98,39 @@ if (existing.json.length === 0) {
   await bobHub.invoke("SendMessage", group.id, crypto.randomUUID(), "試試看斷線重連：訊息會用 sinceSeq 補回來。");
 }
 
-// Posts: public ones for the square, one friends-only for the moments feed.
-const square = await call("/api/posts/square?limit=10", { cookie: demo.cookie });
+// Direct conversations: one opener each, so the list shows previews instead of
+// empty rows. Skipped when the conversation already has messages.
+for (const [peer, greeting] of [
+  [bob, "嗨 bob，明天一起看 my_disk 的 treemap？"],
+  [carol, "carol 你好，群組裡那張圖是你做的嗎？"],
+]) {
+  const created = await call("/api/conversations/direct", {
+    method: "POST",
+    cookie: demo.cookie,
+    body: { otherUserId: peer.user.id },
+  });
+  if (created.status === 200 && (created.json.lastSeq ?? 0) === 0) {
+    await demoHub.invoke("SendMessage", created.json.id, crypto.randomUUID(), greeting);
+  }
+}
+
+// Posts: one per demo account so the square is not all from the same person.
+const square = await call("/api/posts/square?limit=20", { cookie: demo.cookie });
+const authors = new Set(square.json.map((post) => post.authorHandle));
+if (!authors.has("bob")) {
+  await call("/api/posts", {
+    method: "POST",
+    cookie: bob.cookie,
+    body: { body: "廣場測試：有人也在用 Rust 寫桌面工具嗎？", visibility: "public" },
+  });
+}
+if (!authors.has("carol")) {
+  await call("/api/posts", {
+    method: "POST",
+    cookie: carol.cookie,
+    body: { body: "好友限定的動態只會出現在好友的 feed 裡。", visibility: "friends" },
+  });
+}
 if (square.json.length === 0) {
   await call("/api/posts", {
     method: "POST",

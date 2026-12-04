@@ -7,6 +7,12 @@
 - 資料：PostgreSQL 17（正式，含 EF migrations）／SQLite（開發與測試）
 - 認證：Cookie + PBKDF2-SHA256（210k 迭代）
 
+## Live demo
+
+<https://www.cypilu.cloud/chat/> — sign in with `demo` / `demo12345`
+(two friends, a group with messages, and posts in the square).
+
+
 ## 目前完成
 
 | 能力 | 狀態 |
