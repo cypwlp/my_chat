@@ -39,6 +39,7 @@ export interface ConversationDto {
   title: string | null;
   lastSeq: number;
   lastReadSeq: number;
+  peerReadSeq?: number;
   peerHandle?: string | null;
   peerDisplayName?: string | null;
 }

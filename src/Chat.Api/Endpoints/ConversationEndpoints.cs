@@ -12,7 +12,10 @@ public static class ConversationEndpoints
         var group = app.MapGroup("/api/conversations").RequireAuthorization();
 
         group.MapGet("/", async (ClaimsPrincipal principal, ChatService chat, CancellationToken cancellationToken) =>
-            Results.Ok(await chat.ListConversationsAsync(principal.UserId(), cancellationToken)));
+        {
+            var summaries = await chat.ListConversationsAsync(principal.UserId(), cancellationToken);
+            return Results.Ok(summaries.Select(ConversationDto.From));
+        });
 
         group.MapPost("/direct", async (
             CreateDirectRequest request,

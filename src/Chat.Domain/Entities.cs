@@ -138,4 +138,6 @@ public sealed record ConversationSummary(
     long LastSeq,
     long LastReadSeq,
     string? PeerHandle,
-    string? PeerDisplayName);
+    string? PeerDisplayName,
+    /// <summary>How far the other member has read (direct conversations only).</summary>
+    long PeerReadSeq);

@@ -146,7 +146,13 @@ public sealed class ChatService(ChatDbContext db)
                         .Where(member => member.UserId != userId)
                         .Select(member => member.User!.DisplayName)
                         .FirstOrDefault()
-                    : null))
+                    : null,
+                conversation.Kind == ConversationKind.Direct
+                    ? conversation.Members
+                        .Where(member => member.UserId != userId)
+                        .Select(member => member.LastReadSeq)
+                        .FirstOrDefault()
+                    : 0))
             .ToListAsync(cancellationToken);
 
     public async Task<Message> AppendMessageAsync(

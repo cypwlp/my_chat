@@ -1,4 +1,6 @@
 const en = {
+  readByPeer: "Read",
+  sentNotRead: "Delivered",
   makeAdmin: "Make admin",
   removeAdmin: "Remove admin",
   tagline: "SignalR · Postgres · Redis",
@@ -94,6 +96,8 @@ const en = {
 };
 
 const zhTW: typeof en = {
+  readByPeer: "已讀",
+  sentNotRead: "已送出",
   makeAdmin: "設為管理員",
   removeAdmin: "取消管理員",
   tagline: "SignalR · Postgres · Redis",
@@ -185,6 +189,8 @@ const zhTW: typeof en = {
 };
 
 const zhCN: typeof en = {
+  readByPeer: "已读",
+  sentNotRead: "已发送",
   makeAdmin: "设为管理员",
   removeAdmin: "取消管理员",
   tagline: "SignalR · Postgres · Redis",

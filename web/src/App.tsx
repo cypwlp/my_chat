@@ -180,9 +180,19 @@ export default function App() {
     }
   };
 
+  const [peerRead, setPeerRead] = useState<Record<string, number>>({});
+
   async function refreshConversations() {
     const list = await api.conversations();
     setConversations(list);
+    setPeerRead((current) => {
+      const next = { ...current };
+      for (const conversation of list) {
+        const seq = conversation.peerReadSeq ?? 0;
+        next[conversation.id] = Math.max(next[conversation.id] ?? 0, seq);
+      }
+      return next;
+    });
     return list;
   }
 
@@ -252,7 +262,14 @@ export default function App() {
     try {
       const connection = connectHub({
         onMessage: (message) => messageHandlerRef.current(message),
-        onRead: () => {
+        onRead: (payload) => {
+          // Our own read marker is not interesting; the peer's is.
+          if (payload.userId !== user?.id) {
+            setPeerRead((current) => ({
+              ...current,
+              [payload.conversationId]: Math.max(current[payload.conversationId] ?? 0, payload.seq),
+            }));
+          }
           void refreshConversations();
         },
         onState: setHubState,
@@ -868,6 +885,14 @@ export default function App() {
                         })}
                         {" · #"}
                         {message.seq}
+                        {active?.kind === "direct" && mine && message.id === messages[messages.length - 1]?.id ? (
+                          <span className="read-state">
+                            {" · "}
+                            {(peerRead[message.conversationId] ?? 0) >= message.seq
+                              ? t("readByPeer")
+                              : t("sentNotRead")}
+                          </span>
+                        ) : null}
                       </div>
                     </div>
                   </div>

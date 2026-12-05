@@ -66,7 +66,8 @@ public sealed record ConversationDto(
     string Kind,
     string? Title,
     long LastSeq,
-    long LastReadSeq)
+    long LastReadSeq,
+    long PeerReadSeq = 0)
 {
     public static ConversationDto From(Conversation conversation, long lastReadSeq) => new(
         conversation.Id,
@@ -74,4 +75,12 @@ public sealed record ConversationDto(
         conversation.Title,
         conversation.NextSeq - 1,
         lastReadSeq);
+
+    public static ConversationDto From(ConversationSummary summary) => new(
+        summary.Id,
+        summary.Kind,
+        summary.Title,
+        summary.LastSeq,
+        summary.LastReadSeq,
+        summary.PeerReadSeq);
 }

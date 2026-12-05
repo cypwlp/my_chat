@@ -256,4 +256,33 @@ public sealed class ChatServiceTests : IDisposable
         Assert.Equal("alice", single.FromHandle);
         Assert.Equal("Alice", single.FromDisplayName);
     }
+
+    [Fact]
+    public async Task Conversations_expose_how_far_the_peer_has_read()
+    {
+        await using var context = NewContext();
+        var chat = new ChatService(context);
+        var alice = await chat.RegisterAsync("alice", "Alice", "password123", CancellationToken.None);
+        var bob = await chat.RegisterAsync("bob", "Bob", "password123", CancellationToken.None);
+
+        var conversation = await chat.CreateDirectAsync(alice.Id, bob.Id, CancellationToken.None);
+        var first = await chat.AppendMessageAsync(conversation.Id, alice.Id, Guid.NewGuid().ToString(), "hi", CancellationToken.None);
+        var second = await chat.AppendMessageAsync(conversation.Id, alice.Id, Guid.NewGuid().ToString(), "again", CancellationToken.None);
+
+        var beforeRead = (await chat.ListConversationsAsync(alice.Id, CancellationToken.None)).Single();
+        Assert.Equal(0, beforeRead.PeerReadSeq);
+        Assert.Equal(second.Seq, beforeRead.LastSeq);
+        Assert.Equal(0, beforeRead.LastReadSeq);
+
+        await chat.MarkReadAsync(conversation.Id, bob.Id, first.Seq, CancellationToken.None);
+
+        var afterRead = (await chat.ListConversationsAsync(alice.Id, CancellationToken.None)).Single();
+        Assert.Equal(first.Seq, afterRead.PeerReadSeq);
+
+        // Reading is monotonic: a lower seq must not move the marker back.
+        await chat.MarkReadAsync(conversation.Id, bob.Id, 0, CancellationToken.None);
+        Assert.Equal(
+            first.Seq,
+            (await chat.ListConversationsAsync(alice.Id, CancellationToken.None)).Single().PeerReadSeq);
+    }
 }
