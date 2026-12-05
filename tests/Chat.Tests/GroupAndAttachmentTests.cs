@@ -256,4 +256,40 @@ public sealed class AttachmentQuotaTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_storagePath, used.StorageKey)));
         Assert.Equal(1, await context.Attachments.CountAsync());
     }
+
+    [Fact]
+    public async Task Owner_promotes_members_to_admin_and_admins_cannot_reassign_roles()
+    {
+        await using var context = NewContext();
+        var chat = new ChatService(context);
+        var alice = await chat.RegisterAsync("alice", "Alice", "password123", CancellationToken.None);
+        var bob = await chat.RegisterAsync("bob", "Bob", "password123", CancellationToken.None);
+        var carol = await chat.RegisterAsync("carol", "Carol", "password123", CancellationToken.None);
+        var dave = await chat.RegisterAsync("dave", "Dave", "password123", CancellationToken.None);
+
+        var group = await chat.CreateGroupAsync(alice.Id, "Team", [bob.Id, carol.Id], CancellationToken.None);
+
+        await chat.SetMemberRoleAsync(group.Id, alice.Id, bob.Id, "admin", CancellationToken.None);
+
+        var members = await chat.ListMembersAsync(group.Id, alice.Id, CancellationToken.None);
+        Assert.Equal("admin", members.First(member => member.UserId == bob.Id).Role);
+        _ = dave;
+
+        // An admin can manage the roster ...
+        await chat.AddMemberAsync(group.Id, bob.Id, dave.Id, CancellationToken.None);
+
+        // ... but cannot hand out admin rights.
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            chat.SetMemberRoleAsync(group.Id, bob.Id, carol.Id, "admin", CancellationToken.None));
+
+        // The owner role is immutable and only admin/member are accepted.
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            chat.SetMemberRoleAsync(group.Id, alice.Id, alice.Id, "member", CancellationToken.None));
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            chat.SetMemberRoleAsync(group.Id, alice.Id, bob.Id, "owner", CancellationToken.None));
+
+        await chat.SetMemberRoleAsync(group.Id, alice.Id, bob.Id, "member", CancellationToken.None);
+        members = await chat.ListMembersAsync(group.Id, alice.Id, CancellationToken.None);
+        Assert.Equal("member", members.First(member => member.UserId == bob.Id).Role);
+    }
 }

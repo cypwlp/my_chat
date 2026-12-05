@@ -83,6 +83,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ userId }),
     }),
+  setMemberRole: (conversationId: string, userId: string, role: "admin" | "member") =>
+    request<void>(`/api/conversations/${conversationId}/members/${userId}/role`, {
+      method: "POST",
+      body: JSON.stringify({ role }),
+    }),
   removeMember: (conversationId: string, userId: string) =>
     request<void>(`/api/conversations/${conversationId}/members/${userId}`, {
       method: "DELETE",

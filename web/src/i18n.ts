@@ -1,4 +1,6 @@
 const en = {
+  makeAdmin: "Make admin",
+  removeAdmin: "Remove admin",
   tagline: "SignalR · Postgres · Redis",
   signIn: "Sign in",
   createAccount: "Create account",
@@ -92,6 +94,8 @@ const en = {
 };
 
 const zhTW: typeof en = {
+  makeAdmin: "設為管理員",
+  removeAdmin: "取消管理員",
   tagline: "SignalR · Postgres · Redis",
   signIn: "登入",
   createAccount: "註冊帳號",
@@ -181,6 +185,8 @@ const zhTW: typeof en = {
 };
 
 const zhCN: typeof en = {
+  makeAdmin: "设为管理员",
+  removeAdmin: "取消管理员",
   tagline: "SignalR · Postgres · Redis",
   signIn: "登录",
   createAccount: "注册账号",

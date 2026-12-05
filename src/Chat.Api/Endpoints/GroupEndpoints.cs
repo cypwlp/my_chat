@@ -10,6 +10,8 @@ public sealed record CreateGroupRequest(string Title, Guid[] MemberIds);
 
 public sealed record AddMemberRequest(Guid UserId);
 
+public sealed record SetMemberRoleRequest(string Role);
+
 public static class GroupEndpoints
 {
     public static void MapGroupEndpoints(this IEndpointRouteBuilder app)
@@ -81,6 +83,36 @@ public static class GroupEndpoints
                     body.UserId,
                     cancellationToken);
                 await notifier.ConversationChangedAsync(body.UserId, conversationId, cancellationToken);
+                return Results.NoContent();
+            }
+            catch (NotAMemberException)
+            {
+                return Results.NotFound();
+            }
+            catch (ValidationException error)
+            {
+                return Results.BadRequest(new { error = error.Message });
+            }
+        });
+
+        group.MapPost("/{conversationId:guid}/members/{userId:guid}/role", async (
+            Guid conversationId,
+            Guid userId,
+            SetMemberRoleRequest body,
+            ClaimsPrincipal principal,
+            ChatService chat,
+            IChatNotifier notifier,
+            CancellationToken cancellationToken) =>
+        {
+            try
+            {
+                await chat.SetMemberRoleAsync(
+                    conversationId,
+                    principal.UserId(),
+                    userId,
+                    body.Role,
+                    cancellationToken);
+                await notifier.ConversationChangedAsync(userId, conversationId, cancellationToken);
                 return Results.NoContent();
             }
             catch (NotAMemberException)

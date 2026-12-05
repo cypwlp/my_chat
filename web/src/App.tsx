@@ -158,6 +158,16 @@ export default function App() {
     }
   };
 
+  const setMemberRole = async (userId: string, role: "admin" | "member") => {
+    if (!activeId) return;
+    try {
+      await api.setMemberRole(activeId, userId, role);
+      await refreshMembers(activeId);
+    } catch (caught) {
+      setError(String(caught));
+    }
+  };
+
   const removeMember = async (userId: string) => {
     const conversationId = activeIdRef.current;
     if (!conversationId) return;
@@ -762,9 +772,24 @@ export default function App() {
                       )}
                     </span>
                     {canManage && member.role !== "owner" && member.userId !== user.id ? (
-                      <button className="ghost small" onClick={() => void removeMember(member.userId)}>
-                        {t("removeMember")}
-                      </button>
+                      <>
+                        {me?.role === "owner" ? (
+                          <button
+                            className="ghost small"
+                            onClick={() =>
+                              void setMemberRole(
+                                member.userId,
+                                member.role === "admin" ? "member" : "admin",
+                              )
+                            }
+                          >
+                            {member.role === "admin" ? t("removeAdmin") : t("makeAdmin")}
+                          </button>
+                        ) : null}
+                        <button className="ghost small" onClick={() => void removeMember(member.userId)}>
+                          {t("removeMember")}
+                        </button>
+                      </>
                     ) : null}
                   </li>
                 );

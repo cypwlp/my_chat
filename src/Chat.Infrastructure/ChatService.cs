@@ -643,6 +643,43 @@ public sealed class ChatService(ChatDbContext db)
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task SetMemberRoleAsync(
+        Guid conversationId,
+        Guid actorId,
+        Guid userId,
+        string? role,
+        CancellationToken cancellationToken)
+    {
+        var actor = await db.ConversationMembers.FirstOrDefaultAsync(
+            member => member.ConversationId == conversationId && member.UserId == actorId,
+            cancellationToken) ?? throw new NotAMemberException(conversationId, actorId);
+
+        // Only the owner hands out or takes back admin rights.
+        if (actor.Role != MemberRole.Owner)
+        {
+            throw new ValidationException("only the owner can change roles");
+        }
+
+        var wanted = (role ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "admin" => MemberRole.Admin,
+            "member" => MemberRole.Member,
+            _ => throw new ValidationException("role must be admin or member"),
+        };
+
+        var target = await db.ConversationMembers.FirstOrDefaultAsync(
+            member => member.ConversationId == conversationId && member.UserId == userId,
+            cancellationToken) ?? throw new ValidationException("not a member");
+
+        if (target.Role == MemberRole.Owner)
+        {
+            throw new ValidationException("the owner role cannot be changed");
+        }
+
+        target.Role = wanted;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     private async Task RequireManagerAsync(
         Guid conversationId,
         Guid actorId,
