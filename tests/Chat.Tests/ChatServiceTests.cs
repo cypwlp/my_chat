@@ -285,4 +285,21 @@ public sealed class ChatServiceTests : IDisposable
             first.Seq,
             (await chat.ListConversationsAsync(alice.Id, CancellationToken.None)).Single().PeerReadSeq);
     }
+
+    [Fact]
+    public void Conversation_dto_keeps_the_peer_fields()
+    {
+        // Regression: mapping the list through ConversationDto once dropped
+        // PeerHandle/PeerDisplayName, and the UI silently lost the chat titles.
+        var summary = new Chat.Domain.ConversationSummary(
+            Guid.NewGuid(), "direct", null, 5, 2, "bob", "Bob", 4);
+
+        var dto = Chat.Api.Contracts.ConversationDto.From(summary);
+
+        Assert.Equal("bob", dto.PeerHandle);
+        Assert.Equal("Bob", dto.PeerDisplayName);
+        Assert.Equal(4, dto.PeerReadSeq);
+        Assert.Equal(5, dto.LastSeq);
+        Assert.Equal(2, dto.LastReadSeq);
+    }
 }
