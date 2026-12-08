@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import App from "./App";
@@ -24,12 +24,17 @@ vi.mock("./api", () => ({
   },
 }));
 
+const hubState = vi.hoisted(() => ({ handlers: null as null | Record<string, (payload: unknown) => void> }));
+
 const invoke = vi.fn(async () => ({ id: "m1", seq: 1 }));
 const start = vi.fn(async () => {});
 const stop = vi.fn(async () => {});
 
 vi.mock("./signalr", () => ({
-  connectHub: vi.fn(() => ({ start, stop, invoke, on: vi.fn() })),
+  connectHub: vi.fn((handlers: Record<string, (payload: unknown) => void>) => {
+    hubState.handlers = handlers;
+    return { start, stop, invoke, on: vi.fn() };
+  }),
 }));
 
 const apiMock = vi.mocked(api);
@@ -147,4 +152,17 @@ it("searches messages and jumps to the hit", async () => {
 
   await waitFor(() => expect(apiMock.searchMessages).toHaveBeenCalledWith("deploy"));
   await waitFor(() => expect(apiMock.messages).toHaveBeenCalledWith("c1", 0));
+});
+
+it("shows when the other side is typing", async () => {
+  apiMock.me.mockResolvedValue({ id: "u1", handle: "alice", displayName: "Alice" });
+
+  render(<App />);
+  await screen.findByText("hello there");
+
+  act(() => {
+    hubState.handlers?.onTyping({ conversationId: "c1", userId: "u2" });
+  });
+
+  expect(await screen.findByText("typing…")).toBeInTheDocument();
 });

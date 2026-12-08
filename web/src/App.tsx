@@ -185,6 +185,9 @@ export default function App() {
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<MessageSearchHit[] | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [typingUser, setTypingUser] = useState<string | null>(null);
+  const typingTimer = useRef<number | null>(null);
+  const lastTypingSent = useRef(0);
 
   async function refreshConversations() {
     const list = await api.conversations();
@@ -284,10 +287,24 @@ export default function App() {
     }
   }
 
+  function notifyTyping() {
+    if (!activeIdRef.current) return;
+    const now = Date.now();
+    if (now - lastTypingSent.current < 2500) return;
+    lastTypingSent.current = now;
+    void hubRef.current?.invoke("Typing", activeIdRef.current).catch(() => {});
+  }
+
   async function bootstrap() {
     try {
       const connection = connectHub({
         onMessage: (message) => messageHandlerRef.current(message),
+        onTyping: (payload) => {
+          if (payload.conversationId !== activeIdRef.current) return;
+          setTypingUser(payload.userId);
+          if (typingTimer.current) window.clearTimeout(typingTimer.current);
+          typingTimer.current = window.setTimeout(() => setTypingUser(null), 4000);
+        },
         onMessageDeleted: (payload) => {
           setMessages((current) =>
             current.filter((message) => message.id !== payload.messageId),
@@ -818,7 +835,7 @@ export default function App() {
             <strong>{activeTitle}</strong>
             <div className="sub">
               <span className={`dot ${hubState === "connected" ? "online" : ""}`} />
-              {t(hubState)}
+              {typingUser ? t("typing") : t(hubState)}
               {online.length > 0 ? ` · ${t("online", { count: online.length })}` : ""}
             </div>
           </div>
@@ -999,7 +1016,10 @@ export default function App() {
           </label>
           <textarea
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              if (event.target.value.trim().length > 0) notifyTyping();
+            }}
             placeholder={active ? t("writeMessage") : t("pickFirst")}
             disabled={!active}
             onKeyDown={(event) => {

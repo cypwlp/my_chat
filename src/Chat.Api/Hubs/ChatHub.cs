@@ -91,6 +91,28 @@ public sealed class ChatHub(
         return dto;
     }
 
+    public async Task Typing(Guid conversationId)
+    {
+        var userId = Context.UserId();
+        if (!await chat.IsMemberAsync(conversationId, userId, Context.ConnectionAborted))
+        {
+            throw new HubException("not a member");
+        }
+
+        var recipients = (await chat.MemberIdsAsync(conversationId, Context.ConnectionAborted))
+            .Where(id => id != userId)
+            .Select(id => id.ToString())
+            .ToArray();
+
+        if (recipients.Length > 0)
+        {
+            await Clients.Users(recipients).SendAsync(
+                "typing",
+                new { conversationId, userId },
+                Context.ConnectionAborted);
+        }
+    }
+
     public async Task DeleteMessage(Guid messageId)
     {
         var userId = Context.UserId();

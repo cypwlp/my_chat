@@ -1,4 +1,5 @@
 const en = {
+  typing: "typing…",
   searchMessages: "Search messages",
   searchMessagesEmpty: "No matching messages.",
   deleteMessage: "Delete message",
@@ -100,6 +101,7 @@ const en = {
 };
 
 const zhTW: typeof en = {
+  typing: "正在輸入…",
   searchMessages: "搜尋訊息",
   searchMessagesEmpty: "沒有符合的訊息。",
   deleteMessage: "刪除訊息",
@@ -197,6 +199,7 @@ const zhTW: typeof en = {
 };
 
 const zhCN: typeof en = {
+  typing: "正在输入…",
   searchMessages: "搜索消息",
   searchMessagesEmpty: "没有符合的消息。",
   deleteMessage: "删除消息",

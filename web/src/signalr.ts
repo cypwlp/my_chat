@@ -8,6 +8,7 @@ interface Handlers {
   onMessage: (message: MessageDto) => void;
   onRead: (payload: { conversationId: string; userId: string; seq: number }) => void;
   onMessageDeleted: (payload: { conversationId: string; messageId: string; seq: number }) => void;
+  onTyping: (payload: { conversationId: string; userId: string }) => void;
   onState: (state: HubState) => void;
   onReconnected: () => void;
   onFriendRequest: () => void;
@@ -25,6 +26,7 @@ export function connectHub(handlers: Handlers): HubConnection {
   connection.on("message", handlers.onMessage);
   connection.on("read", handlers.onRead);
   connection.on("messageDeleted", handlers.onMessageDeleted);
+  connection.on("typing", handlers.onTyping);
   connection.on("friendRequest", handlers.onFriendRequest);
   connection.on("conversationUpdated", handlers.onConversationUpdated);
   connection.on("presence", (payload: { userId: string; online: boolean }) =>
