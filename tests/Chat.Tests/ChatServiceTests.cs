@@ -302,4 +302,57 @@ public sealed class ChatServiceTests : IDisposable
         Assert.Equal(5, dto.LastSeq);
         Assert.Equal(2, dto.LastReadSeq);
     }
+
+    [Fact]
+    public async Task Search_only_sees_conversations_the_user_belongs_to()
+    {
+        await using var context = NewContext();
+        var chat = new ChatService(context);
+        var alice = await chat.RegisterAsync("alice", "Alice", "password123", CancellationToken.None);
+        var bob = await chat.RegisterAsync("bob", "Bob", "password123", CancellationToken.None);
+        var carol = await chat.RegisterAsync("carol", "Carol", "password123", CancellationToken.None);
+
+        var ab = await chat.CreateDirectAsync(alice.Id, bob.Id, CancellationToken.None);
+        var bc = await chat.CreateDirectAsync(bob.Id, carol.Id, CancellationToken.None);
+
+        await chat.AppendMessageAsync(ab.Id, bob.Id, Guid.NewGuid().ToString(), "deployment checklist", CancellationToken.None);
+        await chat.AppendMessageAsync(bc.Id, bob.Id, Guid.NewGuid().ToString(), "deployment secrets", CancellationToken.None);
+
+        var aliceHits = await chat.SearchMessagesAsync(alice.Id, "DEPLOY", 20, CancellationToken.None);
+        Assert.Single(aliceHits);
+        Assert.Equal(ab.Id, aliceHits[0].ConversationId);
+        Assert.Equal("direct", aliceHits[0].ConversationKind);
+        Assert.Equal("Bob", aliceHits[0].ConversationLabel);
+
+        var bobHits = await chat.SearchMessagesAsync(bob.Id, "deploy", 20, CancellationToken.None);
+        Assert.Equal(2, bobHits.Count);
+
+        Assert.Empty(await chat.SearchMessagesAsync(alice.Id, "x", 20, CancellationToken.None));
+        await Assert.ThrowsAsync<Chat.Domain.NotAMemberException>(
+            () => chat.AppendMessageAsync(ab.Id, carol.Id, Guid.NewGuid().ToString(), "intruder", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Deleting_a_message_hides_it_and_is_author_only()
+    {
+        await using var context = NewContext();
+        var chat = new ChatService(context);
+        var alice = await chat.RegisterAsync("alice", "Alice", "password123", CancellationToken.None);
+        var bob = await chat.RegisterAsync("bob", "Bob", "password123", CancellationToken.None);
+
+        var conversation = await chat.CreateDirectAsync(alice.Id, bob.Id, CancellationToken.None);
+        var message = await chat.AppendMessageAsync(
+            conversation.Id, alice.Id, Guid.NewGuid().ToString(), "oops", CancellationToken.None);
+
+        await Assert.ThrowsAsync<ValidationException>(
+            () => chat.DeleteMessageAsync(message.Id, bob.Id, CancellationToken.None));
+
+        await chat.DeleteMessageAsync(message.Id, alice.Id, CancellationToken.None);
+
+        Assert.Empty(await chat.GetMessagesAsync(conversation.Id, bob.Id, 0, 50, CancellationToken.None));
+        Assert.Empty(await chat.SearchMessagesAsync(bob.Id, "oops", 20, CancellationToken.None));
+
+        await Assert.ThrowsAsync<ValidationException>(
+            () => chat.DeleteMessageAsync(message.Id, alice.Id, CancellationToken.None));
+    }
 }

@@ -22,6 +22,7 @@ import type {
   ConversationDto,
   FriendRequestView,
   MemberView,
+  MessageSearchHit,
   MessageDto,
   UserDto,
 } from "./types";
@@ -181,6 +182,9 @@ export default function App() {
   };
 
   const [peerRead, setPeerRead] = useState<Record<string, number>>({});
+  const [searchTerm, setSearchTerm] = useState("");
+  const [searchResults, setSearchResults] = useState<MessageSearchHit[] | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
 
   async function refreshConversations() {
     const list = await api.conversations();
@@ -258,10 +262,38 @@ export default function App() {
     void refreshConversations();
   };
 
+  async function runSearch() {
+    const term = searchTerm.trim();
+    if (term.length < 2) {
+      setSearchResults(null);
+      return;
+    }
+    try {
+      setSearchResults(await api.searchMessages(term));
+    } catch (caught) {
+      setError(String(caught));
+    }
+  }
+
+  async function deleteMessage(messageId: string) {
+    if (!window.confirm(t("confirmDeleteMessage"))) return;
+    try {
+      await hubRef.current?.invoke("DeleteMessage", messageId);
+    } catch (caught) {
+      setError(String(caught));
+    }
+  }
+
   async function bootstrap() {
     try {
       const connection = connectHub({
         onMessage: (message) => messageHandlerRef.current(message),
+        onMessageDeleted: (payload) => {
+          setMessages((current) =>
+            current.filter((message) => message.id !== payload.messageId),
+          );
+          void refreshConversations();
+        },
         onRead: (payload) => {
           // Our own read marker is not interesting; the peer's is.
           if (payload.userId !== user?.id) {
@@ -676,6 +708,52 @@ export default function App() {
           </div>
         ) : null}
 
+        <form
+          className="message-search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void runSearch();
+          }}
+        >
+          <input
+            value={searchTerm}
+            onChange={(event) => {
+              setSearchTerm(event.target.value);
+              if (event.target.value.trim().length < 2) setSearchResults(null);
+            }}
+            placeholder={t("searchMessages")}
+          />
+          {searchResults ? (
+            <button type="button" className="ghost" onClick={() => { setSearchResults(null); setSearchTerm(""); }}>
+              ×
+            </button>
+          ) : null}
+        </form>
+
+        {searchResults ? (
+          <div className="search-results">
+            {searchResults.length === 0 ? (
+              <div className="empty small">{t("searchMessagesEmpty")}</div>
+            ) : (
+              searchResults.map((hit) => (
+                <button
+                  key={hit.messageId}
+                  className="search-hit"
+                  onClick={() => {
+                    setSearchResults(null);
+                    setSearchTerm("");
+                    setHighlightId(hit.messageId);
+                    void openConversation(hit.conversationId);
+                  }}
+                >
+                  <span className="title">{hit.conversationLabel}</span>
+                  <span className="snippet">{hit.body}</span>
+                  <span className="meta">@{hit.senderHandle}</span>
+                </button>
+              ))
+            )}
+          </div>
+        ) : (
         <div className="conversations">
           {conversations.length === 0 ? (
             <div className="empty">
@@ -711,6 +789,7 @@ export default function App() {
             })
           )}
         </div>
+        )}
       </aside>
       ) : null}
 
@@ -851,7 +930,9 @@ export default function App() {
                   {showDay ? (
                     <div className="day">{dayLabel(message.createdAt, t)}</div>
                   ) : null}
-                  <div className={`msg ${mine ? "mine" : ""}`}>
+                  <div
+                    className={`msg ${mine ? "mine" : ""} ${highlightId === message.id ? "highlight" : ""}`}
+                  >
                     {!mine ? (
                       <Avatar
                         id={message.senderId}
@@ -885,6 +966,15 @@ export default function App() {
                         })}
                         {" · #"}
                         {message.seq}
+                        {mine ? (
+                          <button
+                            className="delete-message"
+                            title={t("deleteMessage")}
+                            onClick={() => void deleteMessage(message.id)}
+                          >
+                            ×
+                          </button>
+                        ) : null}
                         {active?.kind === "direct" && mine && message.id === messages[messages.length - 1]?.id ? (
                           <span className="read-state">
                             {" · "}

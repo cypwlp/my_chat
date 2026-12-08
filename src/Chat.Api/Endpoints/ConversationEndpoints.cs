@@ -73,6 +73,14 @@ public static class ConversationEndpoints
             }
         });
 
+        group.MapGet("/messages/search", async (
+            string? q,
+            int? limit,
+            ClaimsPrincipal principal,
+            ChatService chat,
+            CancellationToken cancellationToken) =>
+            Results.Ok(await chat.SearchMessagesAsync(principal.UserId(), q, limit ?? 20, cancellationToken)));
+
         group.MapPost("/{conversationId:guid}/read", async (
             Guid conversationId,
             SetReadRequest request,

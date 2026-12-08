@@ -141,3 +141,14 @@ public sealed record ConversationSummary(
     string? PeerDisplayName,
     /// <summary>How far the other member has read (direct conversations only).</summary>
     long PeerReadSeq);
+
+/// <summary>One search result: the message plus enough context to label it.</summary>
+public sealed record MessageSearchHit(
+    Guid MessageId,
+    Guid ConversationId,
+    string ConversationLabel,
+    string ConversationKind,
+    long Seq,
+    string SenderHandle,
+    string? Body,
+    DateTimeOffset CreatedAt);

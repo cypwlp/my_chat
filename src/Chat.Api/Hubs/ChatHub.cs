@@ -91,6 +91,21 @@ public sealed class ChatHub(
         return dto;
     }
 
+    public async Task DeleteMessage(Guid messageId)
+    {
+        var userId = Context.UserId();
+        var message = await chat.FindMessageAsync(messageId, Context.ConnectionAborted)
+            ?? throw new HubException("message not found");
+
+        await chat.DeleteMessageAsync(messageId, userId, Context.ConnectionAborted);
+
+        var recipients = await chat.MemberIdsAsync(message.ConversationId, Context.ConnectionAborted);
+        await Clients.Users(recipients.Select(id => id.ToString()).ToArray())
+            .SendAsync(
+                "messageDeleted",
+                new { conversationId = message.ConversationId, messageId, seq = message.Seq });
+    }
+
     public async Task<long> SetRead(Guid conversationId, long seq)
     {
         var userId = Context.UserId();

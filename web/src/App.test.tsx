@@ -20,6 +20,7 @@ vi.mock("./api", () => ({
     sendFriendRequest: vi.fn(),
     acceptFriendRequest: vi.fn(),
     rejectFriendRequest: vi.fn(),
+    searchMessages: vi.fn(),
   },
 }));
 
@@ -119,4 +120,31 @@ it("lists incoming friend requests and accepts them", async () => {
 
   await waitFor(() => expect(apiMock.acceptFriendRequest).toHaveBeenCalledWith("r1"));
   await waitFor(() => expect(screen.queryByText("@bob")).not.toBeInTheDocument());
+});
+
+it("searches messages and jumps to the hit", async () => {
+  apiMock.me.mockResolvedValue({ id: "u1", handle: "alice", displayName: "Alice" });
+  apiMock.searchMessages.mockResolvedValue([
+    {
+      messageId: "m9",
+      conversationId: "c1",
+      conversationLabel: "Bob",
+      conversationKind: "direct",
+      seq: 9,
+      senderHandle: "bob",
+      body: "deployment checklist",
+      createdAt: new Date().toISOString(),
+    },
+  ]);
+
+  render(<App />);
+  await screen.findByText("hello there");
+
+  await userEvent.type(screen.getByPlaceholderText("Search messages"), "deploy{Enter}");
+
+  const hit = await screen.findByText("deployment checklist");
+  await userEvent.click(hit);
+
+  await waitFor(() => expect(apiMock.searchMessages).toHaveBeenCalledWith("deploy"));
+  await waitFor(() => expect(apiMock.messages).toHaveBeenCalledWith("c1", 0));
 });

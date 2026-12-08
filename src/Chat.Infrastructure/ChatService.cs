@@ -335,6 +335,89 @@ public sealed class ChatService(ChatDbContext db)
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<MessageSearchHit>> SearchMessagesAsync(
+        Guid userId,
+        string? query,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        var term = (query ?? string.Empty).Trim().ToLowerInvariant();
+        if (term.Length < 2)
+        {
+            return [];
+        }
+
+        var take = Math.Clamp(limit <= 0 ? 20 : limit, 1, 50);
+
+        var hits = await (from message in db.Messages
+                          join conversation in db.Conversations on message.ConversationId equals conversation.Id
+                          join sender in db.Users on message.SenderId equals sender.Id
+                          where message.DeletedAt == null
+                                && message.Body != null
+                                && message.Body.ToLower().Contains(term)
+                                && conversation.Members.Any(member => member.UserId == userId)
+                          orderby message.CreatedAt descending
+                          select new
+                          {
+                              message.Id,
+                              message.ConversationId,
+                              message.Seq,
+                              message.Body,
+                              message.CreatedAt,
+                              SenderHandle = sender.Handle,
+                              conversation.Kind,
+                              conversation.Title,
+                              PeerDisplayName = conversation.Members
+                                  .Where(member => member.UserId != userId)
+                                  .Select(member => member.User!.DisplayName)
+                                  .FirstOrDefault(),
+                          })
+            .Take(take)
+            .ToListAsync(cancellationToken);
+
+        return hits
+            .Select(hit => new MessageSearchHit(
+                hit.Id,
+                hit.ConversationId,
+                hit.Kind == ConversationKind.Direct
+                    ? hit.PeerDisplayName ?? "Direct message"
+                    : hit.Title ?? "Group",
+                hit.Kind == ConversationKind.Direct ? "direct" : "group",
+                hit.Seq,
+                hit.SenderHandle,
+                hit.Body,
+                hit.CreatedAt))
+            .ToList();
+    }
+
+    public Task<Message?> FindMessageAsync(Guid messageId, CancellationToken cancellationToken) =>
+        db.Messages.FirstOrDefaultAsync(
+            message => message.Id == messageId && message.DeletedAt == null,
+            cancellationToken);
+
+    public async Task DeleteMessageAsync(
+        Guid messageId,
+        Guid actorId,
+        CancellationToken cancellationToken)
+    {
+        var message = await db.Messages.FirstOrDefaultAsync(
+            candidate => candidate.Id == messageId && candidate.DeletedAt == null,
+            cancellationToken) ?? throw new ValidationException("message not found");
+
+        if (message.SenderId != actorId)
+        {
+            throw new ValidationException("you can only delete your own messages");
+        }
+
+        if (!await IsMemberAsync(message.ConversationId, actorId, cancellationToken))
+        {
+            throw new NotAMemberException(message.ConversationId, actorId);
+        }
+
+        message.DeletedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<long> MarkReadAsync(
         Guid conversationId,
         Guid userId,

@@ -1,4 +1,5 @@
 import type {
+  MessageSearchHit,
   AttachmentDto,
   ConversationDto,
   FriendRequestView,
@@ -76,6 +77,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ title, memberIds }),
     }),
+  searchMessages: (q: string, limit = 20) =>
+    request<MessageSearchHit[]>(`/api/conversations/messages/search?q=${encodeURIComponent(q)}&limit=${limit}`),
   members: (conversationId: string) =>
     request<MemberView[]>(`/api/conversations/${conversationId}/members`),
   addMember: (conversationId: string, userId: string) =>

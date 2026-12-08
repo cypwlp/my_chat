@@ -1,4 +1,8 @@
 const en = {
+  searchMessages: "Search messages",
+  searchMessagesEmpty: "No matching messages.",
+  deleteMessage: "Delete message",
+  confirmDeleteMessage: "Delete this message for everyone?",
   readByPeer: "Read",
   sentNotRead: "Delivered",
   makeAdmin: "Make admin",
@@ -96,6 +100,10 @@ const en = {
 };
 
 const zhTW: typeof en = {
+  searchMessages: "搜尋訊息",
+  searchMessagesEmpty: "沒有符合的訊息。",
+  deleteMessage: "刪除訊息",
+  confirmDeleteMessage: "要為所有人刪除這則訊息嗎？",
   readByPeer: "已讀",
   sentNotRead: "已送出",
   makeAdmin: "設為管理員",
@@ -189,6 +197,10 @@ const zhTW: typeof en = {
 };
 
 const zhCN: typeof en = {
+  searchMessages: "搜索消息",
+  searchMessagesEmpty: "没有符合的消息。",
+  deleteMessage: "删除消息",
+  confirmDeleteMessage: "要为所有人删除这条消息吗？",
   readByPeer: "已读",
   sentNotRead: "已发送",
   makeAdmin: "设为管理员",

@@ -83,3 +83,14 @@ export interface ProfileView {
   posts: number;
   conversations: number;
 }
+
+export interface MessageSearchHit {
+  messageId: string;
+  conversationId: string;
+  conversationLabel: string;
+  conversationKind: "direct" | "group";
+  seq: number;
+  senderHandle: string;
+  body: string | null;
+  createdAt: string;
+}
