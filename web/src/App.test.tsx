@@ -182,11 +182,21 @@ it("edits a message through the hub", async () => {
       senderHandle: "alice",
     },
   ]);
-  invoke.mockImplementation(async (method: string, ...args: unknown[]) =>
-    method === "EditMessage"
-      ? { ...(apiMock.messages as unknown), id: args[0], body: args[1], seq: 1, conversationId: "c1", senderId: "u1", createdAt: new Date().toISOString(), kind: "text", attachmentId: null, senderHandle: "alice", editedAt: new Date().toISOString() }
-      : { id: "m1", seq: 1 },
-  );
+  const edited = {
+    id: "m1",
+    conversationId: "c1",
+    seq: 1,
+    senderId: "u1",
+    body: "hello again",
+    createdAt: new Date().toISOString(),
+    kind: "text" as const,
+    attachmentId: null,
+    senderHandle: "alice",
+    editedAt: new Date().toISOString(),
+  };
+  invoke.mockImplementation(((method: string) =>
+    Promise.resolve(method === "EditMessage" ? edited : { id: "m1", seq: 1 })
+  ) as unknown as typeof invoke);
 
   render(<App />);
   await screen.findByText("hello there");
