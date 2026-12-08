@@ -11,7 +11,7 @@
     "smoke:multi": "node scripts/multi-instance.mjs"
   },
   "dependencies": {
-    "@microsoft/signalr": "^10.0.0",
+    "@microsoft/signalr": "^11.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
