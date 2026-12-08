@@ -404,6 +404,38 @@ public sealed class ChatService(ChatDbContext db)
             message => message.Id == messageId && message.DeletedAt == null,
             cancellationToken);
 
+    public async Task<Message> EditMessageAsync(
+        Guid messageId,
+        Guid actorId,
+        string? body,
+        CancellationToken cancellationToken)
+    {
+        var message = await db.Messages.FirstOrDefaultAsync(
+            candidate => candidate.Id == messageId && candidate.DeletedAt == null,
+            cancellationToken) ?? throw new ValidationException("message not found");
+
+        if (message.SenderId != actorId)
+        {
+            throw new ValidationException("you can only edit your own messages");
+        }
+
+        if (message.Kind != MessageKind.Text)
+        {
+            throw new ValidationException("attachments cannot be edited");
+        }
+
+        var text = (body ?? string.Empty).Trim();
+        if (text.Length is 0 or > 4000)
+        {
+            throw new ValidationException("message body must be 1-4000 characters");
+        }
+
+        message.Body = text;
+        message.EditedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+        return message;
+    }
+
     public async Task DeleteMessageAsync(
         Guid messageId,
         Guid actorId,

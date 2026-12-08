@@ -370,4 +370,33 @@ public sealed class ChatServiceTests : IDisposable
         Assert.Empty(await chat.SearchMessagesAsync(alice.Id, "a", 20, CancellationToken.None));
         Assert.Empty(await chat.SearchMessagesAsync(alice.Id, "  ", 20, CancellationToken.None));
     }
+
+    [Fact]
+    public async Task Editing_a_message_is_author_only_and_stamps_the_time()
+    {
+        await using var context = NewContext();
+        var chat = new ChatService(context);
+        var alice = await chat.RegisterAsync("alice", "Alice", "password123", CancellationToken.None);
+        var bob = await chat.RegisterAsync("bob", "Bob", "password123", CancellationToken.None);
+
+        var conversation = await chat.CreateDirectAsync(alice.Id, bob.Id, CancellationToken.None);
+        var message = await chat.AppendMessageAsync(
+            conversation.Id, alice.Id, Guid.NewGuid().ToString(), "typo", CancellationToken.None);
+
+        await Assert.ThrowsAsync<ValidationException>(
+            () => chat.EditMessageAsync(message.Id, bob.Id, "hijack", CancellationToken.None));
+        await Assert.ThrowsAsync<ValidationException>(
+            () => chat.EditMessageAsync(message.Id, alice.Id, "   ", CancellationToken.None));
+
+        var edited = await chat.EditMessageAsync(message.Id, alice.Id, "  fixed  ", CancellationToken.None);
+        Assert.Equal("fixed", edited.Body);
+        Assert.NotNull(edited.EditedAt);
+
+        var stored = (await chat.GetMessagesAsync(conversation.Id, bob.Id, 0, 50, CancellationToken.None)).Single();
+        Assert.Equal("fixed", stored.Body);
+
+        await chat.DeleteMessageAsync(message.Id, alice.Id, CancellationToken.None);
+        await Assert.ThrowsAsync<ValidationException>(
+            () => chat.EditMessageAsync(message.Id, alice.Id, "too late", CancellationToken.None));
+    }
 }

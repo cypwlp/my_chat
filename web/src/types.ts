@@ -16,6 +16,7 @@ export interface MessageDto {
   kind: MessageKind;
   attachmentId: string | null;
   senderHandle: string | null;
+  editedAt?: string | null;
 }
 
 export interface AttachmentDto {

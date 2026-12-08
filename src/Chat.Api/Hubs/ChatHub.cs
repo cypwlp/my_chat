@@ -113,6 +113,19 @@ public sealed class ChatHub(
         }
     }
 
+    public async Task<MessageDto> EditMessage(Guid messageId, string body)
+    {
+        var userId = Context.UserId();
+        var message = await chat.EditMessageAsync(messageId, userId, body, Context.ConnectionAborted);
+        var sender = await chat.FindByIdAsync(userId, Context.ConnectionAborted);
+        var dto = MessageDto.From(message, sender?.Handle);
+
+        var recipients = await chat.MemberIdsAsync(message.ConversationId, Context.ConnectionAborted);
+        await Clients.Users(recipients.Select(id => id.ToString()).ToArray())
+            .SendAsync("messageEdited", dto, Context.ConnectionAborted);
+        return dto;
+    }
+
     public async Task DeleteMessage(Guid messageId)
     {
         var userId = Context.UserId();

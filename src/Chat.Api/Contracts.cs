@@ -32,7 +32,8 @@ public sealed record MessageDto(
     DateTimeOffset CreatedAt,
     string Kind,
     Guid? AttachmentId,
-    string? SenderHandle)
+    string? SenderHandle,
+    DateTimeOffset? EditedAt = null)
 {
     public static MessageDto From(Message message, string? senderHandle = null) => new(
         message.Id,
@@ -49,7 +50,8 @@ public sealed record MessageDto(
             _ => "text",
         },
         message.AttachmentId,
-        senderHandle);
+        senderHandle,
+        message.EditedAt);
 }
 
 public sealed record AttachmentDto(Guid Id, string FileName, string Mime, long Bytes)

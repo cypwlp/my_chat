@@ -166,3 +166,37 @@ it("shows when the other side is typing", async () => {
 
   expect(await screen.findByText("typing…")).toBeInTheDocument();
 });
+
+it("edits a message through the hub", async () => {
+  apiMock.me.mockResolvedValue({ id: "u1", handle: "alice", displayName: "Alice" });
+  apiMock.messages.mockResolvedValue([
+    {
+      id: "m1",
+      conversationId: "c1",
+      seq: 1,
+      senderId: "u1",
+      body: "hello there",
+      createdAt: new Date().toISOString(),
+      kind: "text",
+      attachmentId: null,
+      senderHandle: "alice",
+    },
+  ]);
+  invoke.mockImplementation(async (method: string, ...args: unknown[]) =>
+    method === "EditMessage"
+      ? { ...(apiMock.messages as unknown), id: args[0], body: args[1], seq: 1, conversationId: "c1", senderId: "u1", createdAt: new Date().toISOString(), kind: "text", attachmentId: null, senderHandle: "alice", editedAt: new Date().toISOString() }
+      : { id: "m1", seq: 1 },
+  );
+
+  render(<App />);
+  await screen.findByText("hello there");
+
+  await userEvent.click(screen.getByTitle("Edit message"));
+  const box = document.querySelector(".edit-message textarea") as HTMLTextAreaElement;
+  await userEvent.clear(box);
+  await userEvent.type(box, "hello again");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith("EditMessage", "m1", "hello again"));
+  expect(await screen.findByText("hello again")).toBeInTheDocument();
+});

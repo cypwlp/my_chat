@@ -186,6 +186,7 @@ export default function App() {
   const [searchResults, setSearchResults] = useState<MessageSearchHit[] | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [typingUser, setTypingUser] = useState<string | null>(null);
+  const [editingMessage, setEditingMessage] = useState<{ id: string; body: string } | null>(null);
   const typingTimer = useRef<number | null>(null);
   const lastTypingSent = useRef(0);
 
@@ -278,6 +279,21 @@ export default function App() {
     }
   }
 
+  async function saveMessageEdit() {
+    if (!editingMessage) return;
+    try {
+      const updated = await hubRef.current?.invoke("EditMessage", editingMessage.id, editingMessage.body.trim());
+      if (updated) {
+        setMessages((current) =>
+          current.map((message) => (message.id === updated.id ? updated : message)),
+        );
+      }
+      setEditingMessage(null);
+    } catch (caught) {
+      setError(String(caught));
+    }
+  }
+
   async function deleteMessage(messageId: string) {
     if (!window.confirm(t("confirmDeleteMessage"))) return;
     try {
@@ -304,6 +320,11 @@ export default function App() {
           setTypingUser(payload.userId);
           if (typingTimer.current) window.clearTimeout(typingTimer.current);
           typingTimer.current = window.setTimeout(() => setTypingUser(null), 4000);
+        },
+        onMessageEdited: (updated) => {
+          setMessages((current) =>
+            current.map((message) => (message.id === updated.id ? updated : message)),
+          );
         },
         onMessageDeleted: (payload) => {
           setMessages((current) =>
@@ -973,6 +994,27 @@ export default function App() {
                         >
                           {message.body}
                         </a>
+                      ) : editingMessage?.id === message.id ? (
+                        <div className="edit-message">
+                          <textarea
+                            value={editingMessage.body}
+                            onChange={(event) =>
+                              setEditingMessage({ id: message.id, body: event.target.value })
+                            }
+                          />
+                          <div className="edit-actions">
+                            <button className="ghost small" onClick={() => setEditingMessage(null)}>
+                              {t("cancel")}
+                            </button>
+                            <button
+                              className="primary small"
+                              disabled={editingMessage.body.trim().length === 0}
+                              onClick={() => void saveMessageEdit()}
+                            >
+                              {t("save")}
+                            </button>
+                          </div>
+                        </div>
                       ) : (
                         <div>{message.body}</div>
                       )}
@@ -983,6 +1025,16 @@ export default function App() {
                         })}
                         {" · #"}
                         {message.seq}
+                        {message.editedAt ? <span className="edited"> · {t("edited")}</span> : null}
+                        {mine && message.kind === "text" ? (
+                          <button
+                            className="edit-message-button"
+                            title={t("editMessage")}
+                            onClick={() => setEditingMessage({ id: message.id, body: message.body ?? "" })}
+                          >
+                            ✎
+                          </button>
+                        ) : null}
                         {mine ? (
                           <button
                             className="delete-message"

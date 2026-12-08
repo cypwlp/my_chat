@@ -1,4 +1,7 @@
 const en = {
+  editMessage: "Edit message",
+  edited: "edited",
+  cancel: "Cancel",
   typing: "typing…",
   searchMessages: "Search messages",
   searchMessagesEmpty: "No matching messages.",
@@ -101,6 +104,9 @@ const en = {
 };
 
 const zhTW: typeof en = {
+  editMessage: "編輯訊息",
+  edited: "已編輯",
+  cancel: "取消",
   typing: "正在輸入…",
   searchMessages: "搜尋訊息",
   searchMessagesEmpty: "沒有符合的訊息。",
@@ -199,6 +205,9 @@ const zhTW: typeof en = {
 };
 
 const zhCN: typeof en = {
+  editMessage: "编辑消息",
+  edited: "已编辑",
+  cancel: "取消",
   typing: "正在输入…",
   searchMessages: "搜索消息",
   searchMessagesEmpty: "没有符合的消息。",

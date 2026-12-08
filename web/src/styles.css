@@ -1249,3 +1249,43 @@ button.small {
 .delete-message:hover {
   color: var(--danger, #f87171);
 }
+
+.edit-message {
+  display: grid;
+  gap: 6px;
+}
+
+.edit-message textarea {
+  min-width: 220px;
+  min-height: 64px;
+  resize: vertical;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  padding: 6px 8px;
+  font: inherit;
+}
+
+.edit-message .edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.edit-message-button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0 4px;
+}
+
+.edit-message-button:hover {
+  color: var(--accent);
+}
+
+.stamp .edited {
+  color: var(--muted);
+}
