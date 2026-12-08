@@ -68,6 +68,15 @@ public sealed class ChatService(ChatDbContext db)
             : null;
     }
 
+    /// <summary>
+    /// One CJK character is a real search ("嗨"), while one latin letter is noise.
+    /// </summary>
+    private static bool IsSearchableTerm(string term)
+    {
+        var runes = term.EnumerateRunes().ToList();
+        return runes.Count >= 2 || (runes.Count == 1 && runes[0].Value >= 0x2E80);
+    }
+
     public Task<bool> IsMemberAsync(Guid conversationId, Guid userId, CancellationToken cancellationToken) =>
         db.ConversationMembers.AnyAsync(
             member => member.ConversationId == conversationId && member.UserId == userId,
@@ -342,7 +351,7 @@ public sealed class ChatService(ChatDbContext db)
         CancellationToken cancellationToken)
     {
         var term = (query ?? string.Empty).Trim().ToLowerInvariant();
-        if (term.Length < 2)
+        if (!IsSearchableTerm(term))
         {
             return [];
         }

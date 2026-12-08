@@ -355,4 +355,19 @@ public sealed class ChatServiceTests : IDisposable
         await Assert.ThrowsAsync<ValidationException>(
             () => chat.DeleteMessageAsync(message.Id, alice.Id, CancellationToken.None));
     }
+
+    [Fact]
+    public async Task A_single_cjk_character_is_searchable_but_one_latin_letter_is_not()
+    {
+        await using var context = NewContext();
+        var chat = new ChatService(context);
+        var alice = await chat.RegisterAsync("alice", "Alice", "password123", CancellationToken.None);
+        var bob = await chat.RegisterAsync("bob", "Bob", "password123", CancellationToken.None);
+        var conversation = await chat.CreateDirectAsync(alice.Id, bob.Id, CancellationToken.None);
+        await chat.AppendMessageAsync(conversation.Id, bob.Id, Guid.NewGuid().ToString(), "嗨 alice", CancellationToken.None);
+
+        Assert.Single(await chat.SearchMessagesAsync(alice.Id, "嗨", 20, CancellationToken.None));
+        Assert.Empty(await chat.SearchMessagesAsync(alice.Id, "a", 20, CancellationToken.None));
+        Assert.Empty(await chat.SearchMessagesAsync(alice.Id, "  ", 20, CancellationToken.None));
+    }
 }
